@@ -37,6 +37,7 @@ const D={
     instagram:"Instagram",whatsapp:"WhatsApp",facebook:"Facebook",tiktok:"TikTok",youtube:"YouTube",days:"Days",hours:"Hours",min:"Min",sec:"Sec",priceTbd:"Price to be set",pctOff:"{n}% OFF",saveAmt:"SAVE PKR {n}",saleLine:"flat {n}% off",video:"VIDEO",cartColour:"Colour",cartQty:"Qty",
     sizeSelect:"SELECT SIZE",sizeRequired:"Please select your size.",sizeChoose:"Select size",cartSize:"Size",
     colourRequired:"Please select your colour.",
+    ageSelect:"AGE GROUP / KIDS SIZE",ageRequired:"Please select the age group.",ageChoose:"Select age group",cartAge:"Age",
     noBackend:"Ordering is not available yet.",orderDone:"Order {n} received. We will call you to confirm it."}
 };
 function merge(a,b){
