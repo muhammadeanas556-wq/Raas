@@ -231,8 +231,8 @@ select{padding:10px 36px 10px 16px;border:1px solid var(--line);font:inherit;fon
 .lbl span{font-weight:400;color:var(--muted);margin-left:8px;letter-spacing:0}
 .sw{display:flex;gap:12px;flex-wrap:wrap}
 .sw button{width:38px;height:38px;border-radius:50%;box-shadow:0 0 0 1px var(--line) inset;position:relative;transition:transform .3s var(--ease)}
-.sw button:hover{transform:scale(1.1)}
-.sw button.on::after{content:"";position:absolute;inset:-5px;border:1px solid var(--acc);border-radius:50%;animation:ringin .4s var(--ease)}
+@media(hover:hover){.sw button:hover{transform:scale(1.1)}}
+.sw button.on::after{content:"";position:absolute;inset:-5px;border:2px solid var(--acc);border-radius:50%;animation:ringin .4s var(--ease)}
 @keyframes ringin{from{transform:scale(.7);opacity:0}}
 .sw button.na{opacity:.35}
 .sw button.na::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--muted);transform:rotate(45deg)}
@@ -605,8 +605,11 @@ function buildSettings(){
 }
 const SIZE_LIST=[["XS","Extra Small"],["S","Small"],["M","Medium"],["L","Large"],["XL","Extra Large"],["XXL","Double Extra Large"],["XXXL","Triple Extra Large"]];
 const sizeName=c=>{const x=SIZE_LIST.find(z=>z[0]===String(c||"").toUpperCase());return x?x[1]+" ("+x[0]+")":esc(c||"")};
+/* every image the admin assigned to a colour: product_colours.images (all of them, in order) plus the older
+   single-image column product_colours.image (used by an earlier admin version), duplicates removed */
+const colImgs=c=>{const out=[];[...(Array.isArray(c.images)?c.images:[]),c.image].forEach(x=>{x=typeof x==="string"?x.trim():"";if(x&&!out.includes(x))out.push(x)});return out};
 const mapProduct=p=>{
-  let cols=(p.product_colours||[]).sort((a,b)=>a.sort-b.sort).map(c=>({id:c.id,name:esc(c.name),hex:/^#[0-9a-f]{3,8}$/i.test(c.hex)?c.hex:"#141414",inStock:c.stock>0,stock:c.stock,images:(c.images||[]).filter(x=>typeof x==="string"&&x.trim()).slice(0,1)}));
+  let cols=(p.product_colours||[]).sort((a,b)=>a.sort-b.sort).map(c=>({id:c.id,name:esc(c.name),hex:/^#[0-9a-f]{3,8}$/i.test(c.hex)?c.hex:"#141414",inStock:c.stock>0,stock:c.stock,images:colImgs(c)}));
   if(!cols.length)cols=[{id:null,name:"Default",hex:"#141414",inStock:false,images:[]}];
   return {id:p.id,name:esc(p.name),category:p.categories?p.categories.slug:"",description:esc(p.description),price:num(p.price),salePrice:(num(p.sale_price)!=null&&num(p.price)!=null&&+p.sale_price<+p.price)?+p.sale_price:null,sku:esc(p.sku||""),sizes:SIZE_LIST.map(z=>z[0]).filter(c=>(p.sizes||[]).includes(c)),ages:(Array.isArray(p.age_groups)?p.age_groups:[]).map(x=>String(x||"").trim()).filter(Boolean),image:p.image||"",featured:p.featured,video:p.video_url,
     specs:(p.specs||[]).filter(x=>x&&String(x.k||"").trim()&&String(x.v||"").trim()).map(x=>({k:esc(x.k),v:esc(x.v)})),
@@ -663,11 +666,15 @@ function garment(hex,label,bg){
    ${label?`<text x="0" y="12" text-anchor="middle" font-family="Georgia,serif" font-size="20" letter-spacing="6" fill="#fff" fill-opacity=".8">${esc(label)}</text>`:""}</g>`;
   return `<svg class="garment" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid ${bg?"slice":"meet"}">${bg?`<rect width="400" height="400" fill="${bg}"/>`:""}<ellipse cx="200" cy="345" rx="95" ry="10" fill="#000" opacity=".15"/>${tee}</svg>`}
 function shade(h,p){const n=parseInt(h.slice(1),16),f=v=>Math.max(0,Math.min(255,v+p*2.55|0));return "#"+((1<<24)+(f(n>>16)<<16)+(f(n>>8&255)<<8)+f(n&255)).toString(16).slice(1)}
-const frameHTML=(img,i,hex)=>img?`<img src="${img}" alt="" loading="lazy">`:garment(hex,CFG.hero.sampleText,"#1d1c19");
+const frameHTML=(img,i,hex)=>img?`<img src="${esc(img)}" alt="" loading="lazy">`:garment(hex,CFG.hero.sampleText,"#1d1c19");
 /* main product image (shown by default); old products without one use the first colour photo */
 function mainFrames(p){const m=p.image||((p.colours.find(c=>c.images&&c.images[0])||{}).images||[])[0];return [m||null]}
 /* product page: once the customer picks a colour, show THAT colour's own image; a colour without an image keeps the main image */
-function viewFrames(){return colShown&&sel&&sel.images&&sel.images[0]?[sel.images[0]]:mainFrames(cur)}
+function viewFrames(){
+  if(!(colShown&&sel))return mainFrames(cur);
+  if(sel.images&&sel.images.length)return sel.images.slice();
+  return [cur.image||null];   // no image for this colour: main image, or the drawn garment in this colour's HEX
+}
 
 /* ---------- apply settings ---------- */
 function applySettings(){
@@ -733,7 +740,7 @@ function openProduct(id){
   cur=PRODUCTS.find(p=>p.id===id); sel=cur.colours.find(c=>c.inStock)||cur.colours[0]; idx=0;qty=1;mode="photos";pfirst=true;selSize="";sizeNeed=false;
   colPick=cur.colours.length<2;colNeed=false;   // several colours: the customer must pick one; a single colour is chosen automatically
   colShown=false;selAge="";ageNeed=false;       // main image first; the colour image appears when the customer picks a colour
-  cur.colours.forEach(c=>{if(c.images[0]){const im=new Image();im.src=c.images[0]}});   // preload so switching colours is instant
+  cur.colours.forEach(c=>c.images.forEach(u=>{const im=new Image();im.src=u}));   // preload so switching colours is instant
   renderProduct(); $("#pdp").classList.add("open"); $("#pdp").setAttribute("aria-hidden","false"); document.body.style.overflow="hidden"; $("#pdp").scrollTop=0;
 }
 function closeProduct(){$("#pdp").classList.remove("open");$("#pdp").setAttribute("aria-hidden","true");document.body.style.overflow="";stopAuto()}
@@ -757,7 +764,7 @@ function renderProduct(){
     <span class="badge ${ok?'':'out'}">${ok?T("inStock"):T("outStock")}</span>${p.sku?`<span class="mut" style="margin-left:10px;font-size:12px;color:var(--muted)">SKU: ${p.sku}</span>`:""}
     <p style="margin-top:18px;color:var(--muted)">${p.description||""}</p>
     <div class="colbox${colNeed&&!colPick?" need":""}" id="colbox"><div class="lbl">${T("colour")}<span id="cname">${colPick?sel.name:""}</span></div>
-    <div class="sw" role="radiogroup" aria-label="${esc(T("colour"))}">${p.colours.map(c=>`<button type="button" role="radio" aria-checked="${on(c)}" data-col="${c.name}" class="${on(c)?'on':''} ${c.inStock?'':'na'}" style="background:${c.hex}" title="${c.name}${c.inStock?'':' — unavailable'}" aria-label="${c.name}"></button>`).join("")}</div>
+    <div class="sw" role="radiogroup" aria-label="${esc(T("colour"))}">${p.colours.map((c,ci)=>`<button type="button" role="radio" aria-checked="${on(c)}" data-col="${ci}" class="${on(c)?'on':''} ${c.inStock?'':'na'}" style="background:${c.hex}" title="${c.name}${c.inStock?'':' — unavailable'}" aria-label="${c.name}"></button>`).join("")}</div>
     <div class="cnames">${p.colours.map(c=>`<span class="${on(c)?'on':''}">${c.name}</span>`).join("")}</div>
     <div class="szerr" role="alert">${esc(T("colourRequired"))}</div></div>
     ${p.sizes&&p.sizes.length?`<div class="szbox${sizeNeed&&!selSize?" need":""}" id="szbox"><div class="lbl">${T("sizeSelect")}<span id="szname">${selSize?sizeName(selSize):""}</span></div>
@@ -798,7 +805,7 @@ function bindViewer(){
 $("#pbody").addEventListener("click",e=>{
   const th=e.target.closest("[data-th]"),col=e.target.closest("[data-col]");
   if(th){stopAuto(); if(th.dataset.th==="v"){mode="video";renderProduct()}else{if(mode!=="photos"){mode="photos";idx=+th.dataset.th;renderProduct()}else show(+th.dataset.th)}}
-  if(col){sel=cur.colours.find(c=>c.name===col.dataset.col);colPick=true;colNeed=false;colShown=true;idx=0;mode="photos";stopAuto();renderProduct()}
+  if(col){const nc=cur.colours[+col.dataset.col];if(!nc)return;sel=nc;colPick=true;colNeed=false;colShown=true;idx=0;mode="photos";stopAuto();renderProduct()}
   if(e.target.id==="qm"||e.target.id==="qp"){   // quantity is always a whole number from 1 to 10
     qty=Math.max(1,Math.min(10,qty+(e.target.id==="qp"?1:-1)));
     $("#qv").textContent=qty;$("#qm").disabled=qty<=1;$("#qp").disabled=qty>=10;$("#ptot").innerHTML=ptotHTML()}
