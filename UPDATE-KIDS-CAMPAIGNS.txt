@@ -1,0 +1,43 @@
+RAAS UPDATE: PREMIUM KIDS STOREFRONT + SALE & CAMPAIGN MANAGEMENT
+
+Do the steps in this order.
+
+1. DATABASE (Supabase > SQL Editor > New query): paste ALL of  supabase/migration-kids-campaigns.sql  and press Run.
+   Run it BEFORE uploading the files. Safe to run again. Nothing is deleted.
+   - products: new optional fields Boys/Girls, New Arrival, Best Seller, and Age Group / Kids Size
+     (your database did not have the Age Group column yet - this adds it)
+   - campaigns: new table for Sale & Campaign Management (admin only; visitors only ever see LIVE campaigns)
+   - reviews + newsletter_subscribers: new tables
+   - one price rule on the server for product page, cart, checkout and order records (see below)
+   - website settings: new colours / fonts / homepage order / calmer motion, new hero text, announcement
+     "Free delivery on all products", delivery charge set to 0. Your logo, contact, policies, texts and uploads are kept.
+     The old adult hero video is kept in storage but switched off; the hero now shows your own product photos.
+
+2. WEBSITE: replace these files in your repo (same folders), then deploy:
+     index.html                              REPLACE  storefront
+     admin/index.html                        REPLACE  admin
+     shared/config.js                        REPLACE  new defaults + new Website settings
+     shared/raas-extras.js                   REPLACE  kids SEO wording, product-photo hero fallback
+     supabase/migration-kids-campaigns.sql   NEW
+   Do NOT touch: shared/supabase-config.js, google-sheets/Code.gs, the other .sql files.
+   No Google Sheets change: sale prices arrive as "Discounted Product Price (per unit)" as before.
+
+3. Hard refresh (Ctrl+F5) the website and the admin.
+
+4. IMPORTANT - in the admin:
+   - Products: all 27 live products have NO PRICE yet, so they cannot be ordered or discounted. Set prices.
+   - Products: press "Fill Boys / Girls from names" (or set each one), tick New Arrival / Best Seller where true,
+     and tick Age Group / Kids Size so "Shop by Age" and the age filter can show them.
+   - Categories: add your real categories (e.g. Baby Collection, Tracksuits, Frock Sets) with an image, and move
+     products into them. "Shop by Category" is built from them automatically.
+   - Website > Size guide: add your own measured charts (nothing is invented; the link stays hidden until you do).
+   - Website > Instagram gallery and Customer Reviews: add real posts / reviews only. Empty = section hidden.
+   - Website > Why choose RAAS: check every point is true for RAAS.
+
+SALE PRICE RULE (no stacking)
+   A product gets the LOWEST of: its own discounted/scheduled price, and every LIVE campaign that covers it.
+   Discounts never add up. Equal price: the campaign with the higher priority gets the label.
+   Coupon codes still apply after the sale price, unless the campaign is set to "Not allowed on sale items".
+   Campaigns appear and disappear by the SERVER clock; checkout is always re-priced by the server.
+
+Fresh installs: run supabase/schema.sql first, then supabase/migration-kids-campaigns.sql.

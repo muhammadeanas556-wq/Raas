@@ -24,6 +24,7 @@ const EL=[
  {id:"saleTitle",g:"Homepage",l:"Sale strip heading",sel:".sale h3",text:"sale.label",kind:"text"},
  {id:"bannerTitle",g:"Homepage",l:"Motion banner heading",sel:".btxt h2",text:"banner.title",kind:"text"},
  {id:"bannerText",g:"Homepage",l:"Motion banner text",sel:".btxt p",text:"banner.text",kind:"textarea"},
+ {id:"homeTitles",g:"Homepage",l:"Homepage section headings (Shop by Category, New Arrivals...)",sel:".hs-head h2",text:null,note:"Wording: Website > All website texts."},
  {id:"collTitle",g:"Products",l:"Products section heading",sel:"#shop .head h2",text:"text.collectionTitle",kind:"text"},
  {id:"cardName",g:"Products",l:"Product name (cards)",sel:".pc h3",text:null,note:"Product names are edited under Products."},
  {id:"cardCat",g:"Products",l:"Product category (cards)",sel:".pc .cat",text:null,note:"Categories are edited under Categories."},
@@ -41,7 +42,7 @@ const EL=[
  {id:"btn",g:"Buttons",l:"All buttons (every button on the site)",sel:".btn",text:null,note:"Applies to every button. The hero button can also be styled on its own."}
 ];
 /* order used when the visitor clicks inside the preview: most specific first */
-const PICK_ORDER=["heroBtn","navHome","navShop","navAbout","navContact","search","cart","logo","heroTitle","heroDesc","saleTitle","bannerTitle","bannerText","collTitle","cardName","cardCat","cardPrice","pdpTitle","pdpPrice","pdpDesc","aboutTitle","aboutText","contactInfo","footAbout","footHead","footLinks","copyright","ticker","announce","btn"];
+const PICK_ORDER=["homeTitles","heroBtn","navHome","navShop","navAbout","navContact","search","cart","logo","heroTitle","heroDesc","saleTitle","bannerTitle","bannerText","collTitle","cardName","cardCat","cardPrice","pdpTitle","pdpPrice","pdpDesc","aboutTitle","aboutText","contactInfo","footAbout","footHead","footLinks","copyright","ticker","announce","btn"];
 
 const EXT_DEFAULTS={
   /* bgMode: auto = detect transparency / solid background automatically, none = show the file exactly as it is,
@@ -147,7 +148,7 @@ const _mediaList=mediaList;
 mediaList=function(){
   const w=wal(),m=HERO_MEDIA,keep=m.type,has=m.video||m.videoMobile;
   try{
-    if(w.enabled===false&&keep==="video")m.type=(m.image||(SETTINGS.hero&&SETTINGS.hero.image))?"image":"3d";
+    if(w.enabled===false&&keep==="video")m.type=(m.image||(SETTINGS.hero&&SETTINGS.hero.image))?"image":"products";
     else if(w.enabled!==false&&has&&keep!=="video")m.type="video";            // an uploaded wallet video always shows
     return _mediaList();
   }finally{m.type=keep}
@@ -171,7 +172,7 @@ document.addEventListener("error",e=>{                                         /
     const b=v.closest(".wv");if(b)b.dataset.nocors="1";return;
   }
   const img=HERO_MEDIA.image||(SETTINGS.hero&&SETTINGS.hero.image),fl=v.closest(".fl");
-  if(fl)fl.innerHTML=img?`<img src="${esc(img)}" alt="" decoding="async">`:`<div class="card3d">${hero3d()}</div>`;
+  if(fl)fl.outerHTML=img?`<div class="fl"><img src="${esc(img)}" alt="" decoding="async"></div>`:mvHTML({kind:"products"});
 },true);
 /* do not restart the hero media while only unrelated settings change (keeps the video smooth during live editing) */
 const _buildMedia=buildMedia;let sig="";
@@ -364,7 +365,7 @@ document.querySelectorAll("#media .wv").forEach(initWallet);
 /* ---------- SEO (storefront only): dynamic image alt text, product structured data, ?q= search link ---------- */
 (function seo(){
   if(!document.getElementById("grid")||!document.getElementById("hTitle"))return;   // not the storefront
-  const SITE="https://raas25.netlify.app/",BRAND="RAAS Clothing";
+  const SITE="https://raas25.netlify.app/",BRAND="RAAS";
   const txt=s=>{const t=document.createElement("textarea");t.innerHTML=String(s==null?"":s);return t.value.replace(/\s+/g," ").trim()};
   const one=(el,sel)=>{const x=el.querySelector(sel);return x?txt(x.textContent):""};
 
@@ -387,9 +388,10 @@ document.querySelectorAll("#media .wv").forEach(initWallet);
     }
     document.querySelectorAll("#media img").forEach(im=>{
       const a=im.getAttribute("alt")||"";
-      if(!a||im.dataset.seoAlt||/^RAAS\b/.test(a)&&!/Clothing/.test(a)){
+      if(im.closest(".collage"))return;   // hero collage: the product name is already the alt text
+      if(!a||im.dataset.seoAlt||/^RAAS\b/.test(a)&&!/kids/.test(a)){
         const label=a.replace(/^RAAS\s*/,"").trim();
-        im.alt=BRAND+" – "+(label?label+" view":"men's suits, formal wear and everyday essentials");im.dataset.seoAlt="1";
+        im.alt=BRAND+" – "+(label?label+" view":"premium kids clothing for boys and girls");im.dataset.seoAlt="1";
       }
     });
   }
@@ -403,19 +405,20 @@ document.querySelectorAll("#media .wv").forEach(initWallet);
       if(P.length){
         const catName=id=>{const c=(typeof SETTINGS!=="undefined"&&SETTINGS.categories||[]).find(x=>x.id===id);return c?txt(c.name):""};
         const items=P.slice(0,50).map((p,i)=>{
-          const col=(p.colours||[]).find(c=>c.images&&c.images[0]&&/^https?:/i.test(c.images[0]));
+          const img=[p.image,...(p.colours||[]).flatMap(c=>c.images||[])].find(u=>u&&/^https?:/i.test(u));
           const price=typeof eff==="function"?eff(p):p.price;
           const prod={"@type":"Product","name":txt(p.name),"brand":{"@type":"Brand","name":"RAAS"}};
           const d=txt(p.description).slice(0,300);if(d)prod.description=d;
           if(p.sku)prod.sku=txt(p.sku);
           const c=catName(p.category);if(c)prod.category=c;
-          if(col)prod.image=col.images[0];
-          if(price!=null&&!isNaN(price))prod.offers={"@type":"Offer","url":SITE+"#shop","priceCurrency":"PKR","price":String(price),
+          if(img)prod.image=img;
+          prod.url=SITE+"#p/"+p.id;
+          if(price!=null&&!isNaN(price))prod.offers={"@type":"Offer","url":SITE+"#p/"+p.id,"priceCurrency":"PKR","price":String(price),
             "itemCondition":"https://schema.org/NewCondition",
             "availability":(p.colours||[]).some(x=>x.inStock)?"https://schema.org/InStock":"https://schema.org/OutOfStock"};
           return {"@type":"ListItem","position":i+1,"item":prod};
         });
-        const json=JSON.stringify({"@context":"https://schema.org","@type":"ItemList","name":"RAAS Clothing – All Products","url":SITE+"#shop","itemListElement":items});
+        const json=JSON.stringify({"@context":"https://schema.org","@type":"ItemList","name":"RAAS – All Products","url":SITE+"#c/all","itemListElement":items});
         if(json!==lastLD){
           lastLD=json;
           let el=document.getElementById("raas-ld-products");

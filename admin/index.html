@@ -136,10 +136,26 @@ if(!cfgS.url||!cfgS.anonKey){document.body.innerHTML='<p style="padding:40px;fon
 const sb=supabase.createClient(cfgS.url,cfgS.anonKey);
 let ME=null,S={};
 const V={};
-const NAV=[["dashboard","Dashboard"],["products","Products"],["inventory","Inventory"],["categories","Categories"],["orders","Orders"],["customers","Customers"],["coupons","Coupons & Discounts"],["wallet","Hero Display (video / image)"],["editor","Visual Editor"],["site","Website"],["account","Account"]];
+const NAV=[["dashboard","Dashboard"],["products","Products"],["inventory","Inventory"],["categories","Categories"],["orders","Orders"],["customers","Customers"],["campaigns","Sale & Campaign Management"],["coupons","Coupons & Discounts"],["reviews","Customer Reviews"],["newsletter","Newsletter"],["wallet","Hero Display (video / image)"],["editor","Visual Editor"],["site","Website"],["account","Account"]];
 const STATUSES=["pending","confirmed","processing","shipped","delivered","cancelled"];
 
+/* image optimisation: photos larger than needed are resized in the browser before upload (max 1800 px, banners 2400 px).
+   Smaller files load much faster on phones. Logos / favicons (folder "branding"), GIF, SVG and small files are uploaded unchanged. */
+async function shrink(file,max){
+  try{
+    if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size<350*1024||!window.createImageBitmap)return file;
+    const bmp=await createImageBitmap(file);const sc=Math.min(1,max/Math.max(bmp.width,bmp.height));
+    if(sc===1&&file.size<1.5*1048576){bmp.close&&bmp.close();return file}
+    const w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc),c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(bmp,0,0,w,h);bmp.close&&bmp.close();
+    const want=file.type==="image/jpeg"?"image/jpeg":"image/webp";
+    let b=await new Promise(r=>c.toBlob(r,want,.86));if(!b||b.type!==want)b=await new Promise(r=>c.toBlob(r,file.type==="image/png"?"image/png":"image/jpeg",.86));
+    if(!b||b.size>=file.size)return file;
+    const ext=b.type==="image/jpeg"?"jpg":b.type.split("/")[1];
+    return new File([b],String(file.name||"image").replace(/\.[a-z0-9]+$/i,"")+"."+ext,{type:b.type,lastModified:Date.now()});
+  }catch(e){return file}
+}
 async function up(file,folder="uploads"){
+  if(file&&folder!=="branding"&&/^image\//.test(file.type||""))file=await shrink(file,folder==="campaigns"?2400:1800);
   const ext=(file.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"");
   const path=`${folder}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
   const {error}=await sb.storage.from("media").upload(path,file,{cacheControl:"31536000"});
@@ -185,8 +201,10 @@ ACT.close=closeModal;
 
 /* ---------------- dashboard ---------------- */
 V.dashboard=async()=>{
+  const cmp=await sb.from("campaigns").select("name,status,enabled,starts_at,ends_at");
+  const live=cmp.error?[]:cmp.data.filter(c=>c.status==="published"&&c.enabled&&Date.parse(c.starts_at)<=Date.now()&&Date.parse(c.ends_at)>Date.now());
   const [pr,or,hi]=await Promise.all([
-    sb.from("products").select("id,active,product_colours(stock)"),
+    sb.from("products").select("id,active,price,product_colours(stock)"),
     sb.from("orders").select("number,customer_name,total,status,created_at").order("created_at",{ascending:false}).limit(1000),
     sb.from("order_history").select("status,note,at,orders(number)").order("at",{ascending:false}).limit(8)]);
   [pr,or,hi].forEach(r=>{if(r.error)throw r.error});
@@ -196,7 +214,10 @@ V.dashboard=async()=>{
   const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6+i);return d});
   const vals=days.map(d=>{const n=new Date(d);n.setDate(n.getDate()+1);return O.filter(o=>o.status!=="cancelled"&&new Date(o.created_at)>=d&&new Date(o.created_at)<n).reduce((a,o)=>a+ +o.total,0)});
   const mx=Math.max(...vals,1),card=(l,v)=>`<div class="card"><small>${l}</small><b>${v}</b></div>`;
-  $("#view").innerHTML=`<div class="cards">${card("Total products",P.length)}${card("Active products",P.filter(p=>p.active).length)}${card("Out of stock",out)}${card("Total orders",O.length)}
+  const nop=P.filter(p=>p.active&&p.price==null).length;
+  $("#view").innerHTML=`${live.length?`<div class="panel"><b>Live sale:</b> ${live.map(c=>esc(c.name)+` <span class="mut">(ends ${dt(c.ends_at)})</span>`).join(", ")} · <a href="#campaigns" data-go="campaigns">Manage</a></div>`:""}
+    ${nop?`<div class="panel" style="border-color:#f0c36d;background:#fffaf0"><b>${nop} active product${nop===1?" has":"s have"} no price yet.</b> Customers cannot order ${nop===1?"it":"them"} until a price is set. <a href="#products" data-go="products">Open products</a></div>`:""}
+    <div class="cards">${card("Total products",P.length)}${card("Active products",P.filter(p=>p.active).length)}${card("Out of stock",out)}${card("Total orders",O.length)}
     ${STATUSES.map(s=>card(s[0].toUpperCase()+s.slice(1),cnt(s))).join("")}${card("Total sales",money(sales))}</div>
     <div class="grid2"><div class="panel"><h3>Sales, last 7 days</h3><div class="bars">${vals.map((v,i)=>`<div title="${money(v)}"><i style="height:${v/mx*100}%"></i>${days[i].toLocaleDateString("en-GB",{weekday:"short"})}</div>`).join("")}</div></div>
     <div class="panel"><h3>Orders by status</h3>${STATUSES.map(s=>`<div style="display:flex;gap:8px;align-items:center;margin:6px 0"><span style="width:90px">${s}</span><i style="display:block;height:10px;background:#000;width:${cnt(s)/Math.max(O.length,1)*100}%;min-width:2px"></i>${cnt(s)}</div>`).join("")}</div></div>
@@ -220,23 +241,32 @@ CHG.walletsw=async t=>{
 V.products=async()=>{
   const [p,c]=await Promise.all([sb.from("products").select("*,product_colours(*),categories(name)").order("created_at",{ascending:false}),sb.from("categories").select("*").order("sort")]);
   if(p.error)throw p.error;if(c.error)throw c.error;
-  S.prods=p.data;S.cats=c.data;
-  $("#view").innerHTML=walletSwitch()+`<div class="bar"><input id="pq" placeholder="Search products" data-chg="plist"><select id="pf" data-chg="plist"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="featured">Featured</option><option value="out">Out of stock</option></select><button class="b" data-act="newprod">+ Add product</button></div><div class="tw" id="plist"></div>`;
+  S.prods=p.data;S.cats=c.data;S.hasKids=S.prods.some(x=>"gender" in x);
+  $("#view").innerHTML=walletSwitch()+`<div class="bar"><input id="pq" placeholder="Search products" data-chg="plist"><select id="pf" data-chg="plist"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="featured">Featured</option><option value="new">New Arrivals</option><option value="best">Best Sellers</option><option value="noprice">No price yet</option><option value="nogender">Boys / Girls not set</option><option value="out">Out of stock</option></select><button class="b" data-act="newprod">+ Add product</button>${S.hasKids&&S.prods.some(x=>!x.gender)?'<button class="b o" data-act="gfill" title="Sets Boys / Girls from product names that contain the word Boy or Girl">Fill Boys / Girls from names</button>':""}</div><div class="tw" id="plist"></div>`;
   $("#pq").addEventListener("input",drawProds);drawProds();
 };
 CHG.plist=()=>drawProds();
 function drawProds(){
   const q=($("#pq").value||"").toLowerCase(),f=$("#pf").value;
-  const rows=S.prods.filter(p=>p.name.toLowerCase().includes(q)&&(!f||(f==="active"?p.active:f==="inactive"?!p.active:f==="featured"?p.featured:!p.product_colours.some(c=>c.stock>0))));
-  $("#plist").innerHTML=`<table><tr><th></th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Active</th><th>Featured</th><th></th></tr>${rows.map(p=>{
+  const rows=S.prods.filter(p=>p.name.toLowerCase().includes(q)&&(!f||(f==="active"?p.active:f==="inactive"?!p.active:f==="featured"?p.featured:f==="new"?p.is_new:f==="best"?p.best_seller:f==="noprice"?p.price==null:f==="nogender"?!p.gender:!p.product_colours.some(c=>c.stock>0))));
+  const G=S.hasKids;
+  $("#plist").innerHTML=`<table><tr><th></th><th>Product</th><th>Category</th>${G?"<th>Boys / Girls</th>":""}<th>Price</th><th>Stock</th><th>Active</th><th>Featured</th>${G?"<th>New</th><th>Best seller</th>":""}<th></th></tr>${rows.map(p=>{
     const cs=[...p.product_colours].sort((a,b)=>a.sort-b.sort),img=p.image||(cs[0]&&colImgs(cs[0])[0]),st=cs.reduce((a,c)=>a+c.stock,0);
     return `<tr><td>${img?`<img class="th" src="${esc(img)}">`:'<div class="th"></div>'}</td><td><b>${esc(p.name)}</b><br><span class="mut">${cs.length} colour${cs.length===1?"":"s"}</span></td><td>${esc(p.categories?p.categories.name:"—")}</td>
+    ${G?`<td><select data-chg="pgender" data-id="${p.id}" aria-label="Boys or girls" style="min-width:104px">${[["","—"],["boys","Boys"],["girls","Girls"],["unisex","Unisex"]].map(o=>`<option value="${o[0]}" ${(p.gender||"")===o[0]?"selected":""}>${o[1]}</option>`).join("")}</select></td>`:""}
     <td>${discCell(p)}</td>
     <td>${st}</td><td><input type="checkbox" ${p.active?"checked":""} data-chg="ptoggle" data-id="${p.id}" data-f="active"></td><td><input type="checkbox" ${p.featured?"checked":""} data-chg="ptoggle" data-id="${p.id}" data-f="featured"></td>
+    ${G?`<td><input type="checkbox" ${p.is_new?"checked":""} data-chg="ptoggle" data-id="${p.id}" data-f="is_new" aria-label="New arrival"></td><td><input type="checkbox" ${p.best_seller?"checked":""} data-chg="ptoggle" data-id="${p.id}" data-f="best_seller" aria-label="Best seller"></td>`:""}
     <td style="white-space:nowrap"><button class="b o s" data-act="editprod" data-id="${p.id}">Edit</button> <button class="b o s" data-act="dupprod" data-id="${p.id}">Duplicate</button> ${p.discount_value!=null?`<button class="b o s" data-act="rmdiscrow" data-id="${p.id}">Remove discount</button> `:""}<button class="b d s" data-act="delprod" data-id="${p.id}">Delete</button></td></tr>`}).join("")||'<tr><td colspan="8" class="mut">No products yet. Click "Add product".</td></tr>'}</table>`;
 }
 CHG.ptoggle=async t=>{const {error}=await sb.from("products").update({[t.dataset.f]:t.checked}).eq("id",t.dataset.id);if(error){t.checked=!t.checked;throw error}
   S.prods.find(p=>p.id===t.dataset.id)[t.dataset.f]=t.checked;toast("Saved")};
+CHG.pgender=async t=>{const v=t.value||null,{error}=await sb.from("products").update({gender:v}).eq("id",t.dataset.id);if(error)throw error;S.prods.find(p=>p.id===t.dataset.id).gender=v;toast("Saved")};
+ACT.gfill=async()=>{const todo=S.prods.filter(p=>!p.gender).map(p=>({p,g:/\bgirls?\b/i.test(p.name)&&!/\bboys?\b/i.test(p.name)?"girls":/\bboys?\b/i.test(p.name)&&!/\bgirls?\b/i.test(p.name)?"boys":null})).filter(x=>x.g);
+  if(!todo.length)return toast("No product names mention only Boy or only Girl.");
+  if(!confirm(`Set ${todo.length} product${todo.length===1?"":"s"} from their names?\n\n${todo.slice(0,12).map(x=>(x.g==="girls"?"Girls":"Boys")+": "+x.p.name).join("\n")}${todo.length>12?"\n…":""}\n\nProducts whose names mention neither stay empty; you can change any of them in the list.`))return;
+  for(const x of todo){const r=await sb.from("products").update({gender:x.g}).eq("id",x.p.id);if(r.error)throw r.error}
+  toast("Boys / Girls set for "+todo.length+" products");V.products()};
 ACT.newprod=()=>prodForm(null);
 ACT.editprod=a=>prodForm(a.dataset.id);
 ACT.delprod=async a=>{if(!confirm("Delete this product and all its colours? This cannot be undone."))return;
@@ -254,7 +284,8 @@ function prodForm(id){
   const L=(t,h)=>`<label class="f"><span>${t}</span>${h}</label>`;
   modal(`<h2>${id?"Edit product":"New product"}</h2>
    ${L("Name",`<input id="pn" value="${esc(p.name)}">`)}
-   <div class="r2">${L("Product category",`<select id="pcat"><option value="">— none —</option>${S.cats.map(c=>`<option value="${c.id}" ${p.category_id===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select>`)}
+   <div class="r3">${L("Product category",`<select id="pcat"><option value="">— none —</option>${S.cats.map(c=>`<option value="${c.id}" ${p.category_id===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select>`)}
+   ${L("Boys / Girls",`<select id="pgen" ${S.hasKids||!S.prods.length?"":"disabled title='Run migration-kids-campaigns.sql first'"}>${[["","— not set —"],["boys","Boys"],["girls","Girls"],["unisex","Unisex (boys and girls)"]].map(o=>`<option value="${o[0]}" ${(p.gender||"")===o[0]?"selected":""}>${o[1]}</option>`).join("")}</select>`)}
    ${L("Original price (PKR, per piece)",`<input id="pprice" type="number" min="0" value="${p.price??""}">`)}</div>
    <div class="r2">${L("Discounted / sale price (PKR, per piece, optional)",`<input id="psale" type="number" min="0" value="${p.sale_price??""}" placeholder="leave empty for no discount">`)}${L("SKU (optional)",`<input id="psku" value="${esc(p.sku||"")}">`)}</div>
    <div class="f"><span>Main product image (only one needed)</span><div class="mainimg"><div id="mimg"></div><label class="b o s">Upload image<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden data-chg="mimgup"></label></div></div>
@@ -270,7 +301,7 @@ function prodForm(id){
    <select id="spreset" data-chg="specpreset"><option value="">+ Add a common field…</option>${SPEC_PRESETS.map(k=>`<option>${k}</option>`).join("")}</select></div>
    ${L("Product video (URL or upload)",`<div class="cp"><input id="pvid" value="${esc(p.video_url||"")}" placeholder="https://..."><label class="b o s" style="display:grid;place-items:center;white-space:nowrap">Upload<input type="file" accept="video/*" hidden data-chg="pvup"></label></div>`)}
    <label class="f"><span>Product status</span><select id="pact"><option value="1" ${p.active?"selected":""}>Active (visible on the website)</option><option value="0" ${!p.active?"selected":""}>Inactive (hidden)</option></select></label>
-   <div class="tg"><label><input type="checkbox" id="pfeat" ${p.featured?"checked":""}> Featured</label></div>
+   <div class="tg" style="gap:22px;flex-wrap:wrap"><label><input type="checkbox" id="pfeat" ${p.featured?"checked":""}> Featured (shown first in the homepage hero)</label><label><input type="checkbox" id="pnew" ${p.is_new?"checked":""}> New Arrival</label><label><input type="checkbox" id="pbest" ${p.best_seller?"checked":""}> Best Seller</label></div>
    <h3 style="margin:8px 0">Available Sizes <span class="mut" style="font-weight:400">(tick every size this product comes in; only ticked sizes appear on the product page. Leave all unticked if this product has no sizes)</span></h3>
    <div class="szs" id="szs"></div>
    <div class="mrow" style="margin-bottom:14px"><button class="b o s" type="button" data-act="szall">Select all</button><button class="b o s" type="button" data-act="szclear">Clear</button></div>
@@ -400,7 +431,8 @@ ACT.saveprod=async a=>{
     if(S.E.busy)throw new Error("Please wait until the image upload has finished.");
     const kids=$("#pkids").checked;
     if(kids&&!S.E.ages.length)throw new Error("Tick at least one Age Group / Kids Size, or switch off \"kids' product\".");
-    if(kids||S.E.hasAges)row.age_groups=kids?S.E.ages:[];   // only sent when the database has the column (see migration-colour-images-age.sql)
+    if(kids||S.E.hasAges)row.age_groups=kids?S.E.ages:[];   // only sent when the database has the column (see migration-kids-campaigns.sql)
+    if(S.hasKids||!S.prods.length){row.gender=$("#pgen").value||null;row.is_new=$("#pnew").checked;row.best_seller=$("#pbest").checked}
     const badHex=S.E.cols.findIndex(c=>!normHex(c.hex));
     if(badHex>-1){paintHex(badHex,true);const f=$(`#cols input[data-ci="${badHex}"][data-cf="hex"]`);f&&f.focus();
       throw new Error(`Colour ${badHex+1}${S.E.cols[badHex].name.trim()?" ("+S.E.cols[badHex].name.trim()+")":""}: ${HEX_MSG}`)}
@@ -411,7 +443,7 @@ ACT.saveprod=async a=>{
       if(dtp==="fixed"&&(!Number.isInteger(dv)||dv>=row.price))throw new Error("A fixed discount must be a whole number smaller than the price");
       if(row.discount_start&&row.discount_end&&row.discount_end<=row.discount_start)throw new Error("The discount end date must be after the start date")}
     let id=S.E.id;
-    const noAgeCol=e=>e&&/age_groups/.test(e.message||"")?new Error("Age Group needs a one-time database update: run supabase/migration-colour-images-age.sql in Supabase > SQL Editor, then save again."):e;
+    const noAgeCol=e=>e&&/age_groups|gender|is_new|best_seller/.test(e.message||"")?new Error("This needs a one-time database update: run supabase/migration-kids-campaigns.sql in Supabase > SQL Editor, then save again."):e;
     if(id){const r=await sb.from("products").update(row).eq("id",id);if(r.error)throw noAgeCol(r.error)}
     else{const r=await sb.from("products").insert(row).select("id").single();if(r.error)throw noAgeCol(r.error);id=r.data.id}
     if(S.E.del.length){const r=await sb.from("product_colours").delete().in("id",S.E.del);if(r.error)throw r.error}
@@ -614,6 +646,234 @@ ACT.delcoupon=async a=>{const c=S.coupons.find(x=>x.id===a.dataset.id);
   if(!confirm(`Delete coupon ${c?c.code:""}? Customers will no longer be able to use it. Orders that already used it are kept.`))return;
   const r=await sb.from("coupons").delete().eq("id",a.dataset.id);if(r.error)throw r.error;toast("Coupon deleted");V.coupons()};
 
+/* ---------------- Sale & Campaign Management ----------------
+   Campaigns live in the "campaigns" table. The SERVER decides prices (raas_best_price): the lowest of the product's
+   own discount and every LIVE campaign covering it; discounts never add up. Visitors only ever see live campaigns. */
+const CA_SCOPES={all:"Storewide (all products)",products:"Selected products",categories:"Selected categories"};
+const caLocal=d=>d?new Date(d).toLocaleString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+function caStatus(c){const n=Date.now(),s=Date.parse(c.starts_at),e=Date.parse(c.ends_at);
+  if(c.status==="draft")return ["Draft",""];
+  if(e<=n)return ["Ended","cancelled"];
+  if(!c.enabled)return ["Disabled","cancelled"];
+  if(s>n)return ["Scheduled","pending"];
+  return ["Live","delivered"]}
+const caValue=c=>c.discount_type==="percent"?(+c.discount_value)+"% off":money(c.discount_value)+" off";
+const caSlug=(name,start)=>{const d=new Date(start);const ymd=isNaN(d)?"":d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");return ((slug(name)||"sale").slice(0,80)+(ymd?"-"+ymd:"")).replace(/^-+/,"")};
+/* same price rule as the server, for previews in the admin */
+function caPrice(p,c){if(p.price==null)return null;const cp=c.discount_type==="percent"?Math.round(p.price*(100-c.discount_value)/100):p.price-c.discount_value;return cp>=1&&cp<p.price?cp:null}
+function caOwn(p){if(p.price==null)return null;if(p.sale_price!=null&&+p.sale_price<+p.price)return +p.sale_price;
+  const n=Date.now();if(p.discount_value!=null&&(!p.discount_start||Date.parse(p.discount_start)<=n)&&(!p.discount_end||Date.parse(p.discount_end)>n))return p.discount_type==="percent"?Math.round(p.price*(100-p.discount_value)/100):Math.max(0,p.price-p.discount_value);return +p.price}
+const caCovers=(c,p)=>c.scope==="all"||(c.scope==="products"&&(c.product_ids||[]).includes(p.id))||(c.scope==="categories"&&(c.category_ids||[]).includes(p.category_id));
+const caImg=p=>p.image||((p.product_colours||[]).flatMap(x=>x.images||[])[0])||"";
+async function caLoad(){
+  const [r,p,c]=await Promise.all([sb.from("campaigns").select("*").order("starts_at",{ascending:false}),
+    sb.from("products").select("id,name,price,sale_price,discount_type,discount_value,discount_start,discount_end,image,category_id,active,product_colours(images,sort)").order("name"),
+    sb.from("categories").select("*").order("sort")]);
+  if(r.error){if(/campaigns/.test(r.error.message||""))throw new Error("Sale & Campaigns needs a one-time database update: run supabase/migration-kids-campaigns.sql in Supabase > SQL Editor, then reload this page.");throw r.error}
+  [p,c].forEach(x=>{if(x.error)throw x.error});
+  S.camps=r.data;S.caProds=p.data;S.cats=c.data;
+}
+V.campaigns=async()=>{
+  await caLoad();
+  const st=S.camps.map(c=>caStatus(c)[0]),n=k=>st.filter(x=>x===k).length,card=(l,v)=>`<div class="card"><small>${l}</small><b>${v}</b></div>`;
+  $("#view").innerHTML=`<div class="cards">${card("Live now",n("Live"))}${card("Scheduled",n("Scheduled"))}${card("Drafts",n("Draft"))}${card("Disabled",n("Disabled"))}${card("Ended",n("Ended"))}</div>
+   <div class="panel" style="font-size:13px"><b>How sale prices work:</b> a campaign shows automatically at its start time and disappears at its end time (the website follows the server clock).
+   When several discounts could apply to one product, the customer gets the <b>single lowest price</b> (the product's own discount or the best live campaign). Discounts never add up.
+   Coupon codes still work on top of a sale unless you switch coupons off for that campaign.</div>
+   <div class="bar"><input id="caq" placeholder="Search campaigns"><select id="caf" data-chg="calist"><option value="">All statuses</option>${["Live","Scheduled","Draft","Disabled","Ended"].map(s=>`<option>${s}</option>`).join("")}</select><button class="b" data-act="newcamp">+ Create campaign</button></div>
+   <div class="tw" id="calist"></div>`;
+  $("#caq").addEventListener("input",drawCamps);drawCamps();
+};
+CHG.calist=()=>drawCamps();
+function caScopeText(c){
+  if(c.scope==="products")return `${(c.product_ids||[]).length} selected product${(c.product_ids||[]).length===1?"":"s"}`;
+  if(c.scope==="categories")return "Categories: "+esc((c.category_ids||[]).map(id=>(S.cats.find(x=>x.id===id)||{name:"(deleted)"}).name).join(", "));
+  return "Storewide"}
+function drawCamps(){
+  const q=($("#caq").value||"").toLowerCase(),f=$("#caf").value;
+  const rows=S.camps.filter(c=>c.name.toLowerCase().includes(q)&&(!f||caStatus(c)[0]===f));
+  $("#calist").innerHTML=`<table><tr><th>Banner</th><th>Campaign</th><th>Discount</th><th>Applies to</th><th>Runs</th><th>Status</th><th>On</th><th></th></tr>${rows.map(c=>{const s=caStatus(c),img=c.banner_desktop||c.banner_mobile;
+    return `<tr><td>${img?`<img src="${esc(img)}" alt="" style="width:120px;height:44px;object-fit:cover;border-radius:4px;background:#eee">`:'<span class="mut">text banner</span>'}</td>
+    <td><b>${esc(c.name)}</b>${c.badge_text?`<br><span class="tag">${esc(c.badge_text)}</span>`:""}</td><td><b>${caValue(c)}</b>${c.allow_coupons?"":'<br><span class="mut" style="font-size:12px">no coupons</span>'}</td><td>${caScopeText(c)}</td>
+    <td style="white-space:nowrap;font-size:13px">${caLocal(c.starts_at)}<br><span class="mut">→ ${caLocal(c.ends_at)}</span></td><td><span class="tag ${s[1]}">${s[0]}</span></td>
+    <td>${c.status==="published"?`<input type="checkbox" ${c.enabled?"checked":""} data-chg="catoggle" data-id="${c.id}" aria-label="Enabled">`:""}</td>
+    <td style="white-space:nowrap"><button class="b o s" data-act="editcamp" data-id="${c.id}">Edit</button> <button class="b o s" data-act="prevcamp" data-id="${c.id}">Preview</button> <button class="b o s" data-act="dupcamp" data-id="${c.id}">Duplicate</button> <button class="b d s" data-act="delcamp" data-id="${c.id}">Delete</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mut">${S.camps.length?"No campaigns match.":'No campaigns yet. Click "Create campaign" to schedule your first sale (e.g. 11.11 Mega Sale).'}</td></tr>`}</table>`;
+}
+CHG.catoggle=async t=>{const {error}=await sb.from("campaigns").update({enabled:t.checked}).eq("id",t.dataset.id);if(error){t.checked=!t.checked;throw error}
+  S.camps.find(c=>c.id===t.dataset.id).enabled=t.checked;drawCamps();toast(t.checked?"Campaign enabled":"Campaign disabled: it is no longer shown and its prices are gone")};
+ACT.newcamp=()=>campForm(null);ACT.editcamp=a=>campForm(a.dataset.id);
+ACT.dupcamp=a=>{const c=S.camps.find(x=>x.id===a.dataset.id);campForm(null,{...c,id:null,name:c.name+" (copy)",status:"draft"})};
+ACT.delcamp=async a=>{const c=S.camps.find(x=>x.id===a.dataset.id),live=caStatus(c)[0]==="Live";
+  if(!confirm(live?`"${c.name}" is LIVE now. Deleting it ends the sale immediately and normal prices come back.\nOrders already placed keep their sale prices.\n\nDelete it?`:`Delete the campaign "${c.name}"? Orders already placed keep their prices.`))return;
+  const r=await sb.from("campaigns").delete().eq("id",c.id);if(r.error)throw r.error;toast("Campaign deleted");V.campaigns()};
+function campForm(id,copy){
+  const now=new Date(),wk=new Date(now.getTime()+7*864e5);now.setMinutes(0,0,0);now.setHours(now.getHours()+1);
+  const c=copy||(id?S.camps.find(x=>x.id===id):{name:"",status:"draft",enabled:true,starts_at:now.toISOString(),ends_at:wk.toISOString(),discount_type:"percent",discount_value:30,scope:"products",product_ids:[],category_ids:[],
+    banner_desktop:"",banner_mobile:"",banner_alt:"",show_button:true,button_text:"SHOP SALE",badge_text:"",show_countdown:true,allow_coupons:true,priority:0});
+  S.E={id,status:c.status,scope:c.scope||"all",pids:new Set(c.product_ids||[]),cids:new Set(c.category_ids||[]),desk:c.banner_desktop||"",mob:c.banner_mobile||"",busy:0};
+  const L=(t,h,hint)=>`<label class="f"><span>${t}</span>${h}${hint?`<small class="mut" style="font-size:12px">${hint}</small>`:""}</label>`;
+  modal(`<h2>${id?"Edit campaign":"Create campaign"} ${id?`<span class="tag ${caStatus(c)[1]}">${caStatus(c)[0]}</span>`:""}</h2>
+   ${L("Campaign name",`<input id="can" maxlength="80" value="${esc(c.name)}" placeholder="e.g. 11.11 Mega Sale, Eid Sale, Winter Sale">`,"Any name you like. It is shown on the banner strip, the sale page and the order records.")}
+   <h3 style="margin:14px 0 8px">Banner</h3>
+   <div class="r2"><div class="f"><span>Desktop banner (wide image, e.g. 1920 × 500)</span><div id="cadesk"></div></div><div class="f"><span>Mobile banner (optional, e.g. 1080 × 1080; empty = desktop banner)</span><div id="camob"></div></div></div>
+   ${L("Banner description for screen readers / search (optional)",`<input id="caalt" maxlength="160" value="${esc(c.banner_alt||"")}" placeholder="e.g. 11.11 Mega Sale – 30% off kids clothing">`)}
+   <div class="r3">${L("Shop Sale button",`<select id="cabtn"><option value="1" ${c.show_button!==false?"selected":""}>Show</option><option value="0" ${c.show_button===false?"selected":""}>Hide</option></select>`)}
+   ${L("Button text",`<input id="cabt" maxlength="30" value="${esc(c.button_text||"SHOP SALE")}">`)}
+   ${L("Countdown timer",`<select id="cacd"><option value="1" ${c.show_countdown!==false?"selected":""}>Show</option><option value="0" ${c.show_countdown===false?"selected":""}>Hide</option></select>`)}</div>
+   <h3 style="margin:14px 0 8px">Dates <span class="mut" style="font-weight:400;font-size:12px">(your computer's time zone)</span></h3>
+   <div class="r2">${L("Starts",`<input id="cas" type="datetime-local" value="${toLocal(c.starts_at)}">`)}${L("Ends",`<input id="cae" type="datetime-local" value="${toLocal(c.ends_at)}">`)}</div>
+   <p id="cadur" class="mut" style="margin:-4px 0 12px;font-size:13px"></p>
+   <h3 style="margin:14px 0 8px">Discount</h3>
+   <div class="r3">${L("Type",`<select id="cat"><option value="percent" ${c.discount_type!=="fixed"?"selected":""}>Percentage (%)</option><option value="fixed" ${c.discount_type==="fixed"?"selected":""}>Fixed amount (PKR)</option></select>`)}
+   ${L("Value",`<input id="cav" type="number" min="1" step="1" value="${c.discount_value??""}">`)}
+   ${L("Badge on products (optional)",`<input id="cabd" maxlength="20" value="${esc(c.badge_text||"")}" placeholder="e.g. MEGA SALE">`,"The % OFF badge is always added from the real prices.")}</div>
+   <p id="cacalc" style="margin:-4px 0 12px"></p>
+   <div class="f"><span>Applies to</span><div class="tabs" style="margin:0">${Object.entries(CA_SCOPES).map(([k,l])=>`<button type="button" class="b o s ${S.E.scope===k?"on":""}" data-act="cascope" data-s="${k}">${l}</button>`).join("")}</div></div>
+   <div id="capick"></div>
+   <div class="r3">${L("Coupon codes during this sale",`<select id="cacp"><option value="1" ${c.allow_coupons!==false?"selected":""}>Allowed (applied after the sale price)</option><option value="0" ${c.allow_coupons===false?"selected":""}>Not allowed on sale items</option></select>`)}
+   ${L("Priority (when two campaigns give the same price)",`<input id="capr" type="number" step="1" value="${+c.priority||0}">`,"Higher number = its banner shows first.")}
+   ${L("Switch",`<select id="caen"><option value="1" ${c.enabled!==false?"selected":""}>Enabled</option><option value="0" ${c.enabled===false?"selected":""}>Disabled (kept, not shown)</option></select>`)}</div>
+   <p id="caerr" style="color:#b00020;font-size:13px;margin:6px 0 0"></p>
+   <div class="acts"><button class="b o" data-act="close">Cancel</button><button class="b o" data-act="caprev">Preview</button><button class="b o" data-act="casave" data-mode="draft">Save as draft</button><button class="b" data-act="casave" data-mode="published">${c.status==="published"&&id?"Save changes":"Publish"}</button></div>`,true);
+  caBanners();caPick();caCalc();
+  ["cas","cae","cav","cat"].forEach(i=>$("#"+i).addEventListener("input",caCalc));
+}
+function caBanners(){
+  const one=(k,u)=>`<div class="mainimg">${u?`<div class="im" style="width:180px;height:auto"><img src="${esc(u)}" alt="" style="height:auto;max-height:110px;object-fit:contain;background:#f4f4f4"><button class="x" type="button" data-act="cabanrm" data-k="${k}">✕</button></div>`:'<div class="mut" style="font-size:12px">No image</div>'}
+    <label class="b o s"${S.E.busy?' style="opacity:.5;pointer-events:none"':""}>${u?"Replace":"Upload"}<input type="file" hidden accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" data-chg="cabanup" data-k="${k}"></label></div>`;
+  $("#cadesk").innerHTML=one("desk",S.E.desk);$("#camob").innerHTML=one("mob",S.E.mob);
+}
+CHG.cabanup=async t=>{const f=t.files[0];t.value="";if(!f)return;
+  if(!/^image\/(jpeg|png|webp)$/.test(f.type))throw new Error("Please choose a JPG, PNG or WEBP image.");if(f.size>MAXIMG)throw new Error("Banner must be 8 MB or smaller.");
+  const E=S.E;E.busy++;caBanners();toast("Uploading banner…");
+  try{const url=await up(f,"campaigns");E[t.dataset.k]=url;toast("Banner uploaded")}finally{E.busy--;if(S.E===E&&$("#cadesk"))caBanners()}};
+ACT.cabanrm=a=>{S.E[a.dataset.k]="";caBanners()};
+ACT.cascope=a=>{S.E.scope=a.dataset.s;$$("[data-act=cascope]").forEach(b=>b.classList.toggle("on",b===a));caPick();caCalc()};
+function caPick(){
+  const box=$("#capick");if(S.E.scope==="all"){box.innerHTML=`<p class="mut" style="margin:-4px 0 12px;font-size:13px">Every active product (${S.caProds.filter(p=>p.active).length}) is included.</p>`;return}
+  const isP=S.E.scope==="products",set=isP?S.E.pids:S.E.cids;
+  box.innerHTML=`<div class="panel" style="padding:12px"><div class="cp" style="margin-bottom:8px"><input id="caps" placeholder="Search ${isP?"products":"categories"}">${isP?'<button class="b o s" type="button" data-act="caall">Select shown</button><button class="b o s" type="button" data-act="canone">Clear</button>':""}<span class="mut" style="align-self:center;white-space:nowrap" id="capn"></span></div>
+    <div id="capl" style="max-height:300px;overflow:auto;display:grid;gap:2px"></div></div>`;
+  const draw=()=>{const q=$("#caps").value.toLowerCase(),list=(isP?S.caProds:S.cats).filter(x=>x.name.toLowerCase().includes(q));
+    $("#capl").innerHTML=list.map(x=>isP?`<label class="tg" style="margin:0;padding:6px 4px;border-bottom:1px solid var(--line);gap:10px"><input type="checkbox" data-chg="capk" value="${x.id}" ${set.has(x.id)?"checked":""}>${caImg(x)?`<img src="${esc(caImg(x))}" alt="" style="width:34px;height:42px;object-fit:contain;background:#f4f4f4;border-radius:3px">`:""}<span style="flex:1">${esc(x.name)}${x.active?"":' <span class="mut">(hidden)</span>'}<br><span class="mut" style="font-size:12px">${x.price==null?"price not set – cannot be discounted":money(x.price)}</span></span></label>`
+      :`<label class="tg" style="margin:0;padding:6px 4px;border-bottom:1px solid var(--line)"><input type="checkbox" data-chg="capk" value="${x.id}" ${set.has(x.id)?"checked":""}> ${esc(x.name)} <span class="mut">(${S.caProds.filter(p=>p.category_id===x.id).length} products)</span>${x.active?"":' <span class="mut">(hidden)</span>'}</label>`).join("")||`<p class="mut">Nothing found.</p>`;
+    $("#capn").textContent=set.size+" selected"};
+  $("#caps").addEventListener("input",draw);draw();
+}
+CHG.capk=t=>{const set=S.E.scope==="products"?S.E.pids:S.E.cids;t.checked?set.add(t.value):set.delete(t.value);$("#capn").textContent=set.size+" selected";caCalc()};
+ACT.caall=()=>{$$("#capl input[data-chg=capk]").forEach(i=>{i.checked=true;S.E.pids.add(i.value)});$("#capn").textContent=S.E.pids.size+" selected";caCalc()};
+ACT.canone=()=>{S.E.pids.clear();$$("#capl input[data-chg=capk]").forEach(i=>i.checked=false);$("#capn").textContent="0 selected";caCalc()};
+function caRow(mode){
+  const v=i=>$("#"+i).value.trim();
+  return {name:v("can"),status:mode||S.E.status,enabled:v("caen")==="1",starts_at:v("cas")?new Date(v("cas")).toISOString():null,ends_at:v("cae")?new Date(v("cae")).toISOString():null,
+    discount_type:v("cat"),discount_value:v("cav")===""?null:+v("cav"),scope:S.E.scope,product_ids:S.E.scope==="products"?[...S.E.pids]:[],category_ids:S.E.scope==="categories"?[...S.E.cids]:[],
+    banner_desktop:S.E.desk||null,banner_mobile:S.E.mob||null,banner_alt:v("caalt")||null,show_button:v("cabtn")==="1",button_text:v("cabt")||null,badge_text:v("cabd").toUpperCase()||null,
+    show_countdown:v("cacd")==="1",allow_coupons:v("cacp")==="1",priority:parseInt(v("capr"))||0}}
+function caCheck(r,strict){
+  if(!r.name)return "Enter a campaign name.";
+  if(!r.starts_at||!r.ends_at)return "Choose the start and end date and time.";
+  if(Date.parse(r.ends_at)<=Date.parse(r.starts_at))return "The end must be after the start.";
+  if(!(r.discount_value>0))return "Enter a discount value above zero.";
+  if(r.discount_type==="percent"&&(r.discount_value>90||!Number.isInteger(r.discount_value)))return "A percentage discount must be a whole number from 1 to 90.";
+  if(r.discount_type==="fixed"&&!Number.isInteger(r.discount_value))return "A fixed discount must be a whole number of rupees.";
+  if(r.scope==="products"&&!r.product_ids.length)return "Select at least one product, or choose Storewide.";
+  if(r.scope==="categories"&&!r.category_ids.length)return "Select at least one category, or choose Storewide.";
+  if(strict&&Date.parse(r.ends_at)<=Date.now())return "This campaign would already be over. Choose an end date in the future.";
+  return ""}
+function caProducts(r){return S.caProds.filter(p=>p.active&&caCovers(r,p))}
+function caCalc(){
+  const r=caRow(),el=$("#cacalc"),du=$("#cadur");if(!el)return;
+  if(r.starts_at&&r.ends_at){const ms=Date.parse(r.ends_at)-Date.parse(r.starts_at),d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),mi=Math.round(ms%36e5/6e4);
+    du.textContent=ms>0?`Runs ${[d&&d+" day"+(d>1?"s":""),h&&h+" hour"+(h>1?"s":""),mi&&mi+" minute"+(mi>1?"s":"")].filter(Boolean).join(" ")}. ${Date.parse(r.starts_at)>Date.now()?"Starts automatically "+caLocal(r.starts_at)+".":"Starts immediately when published."} Ends automatically ${caLocal(r.ends_at)}.`:"The end must be after the start."}
+  if(!(r.discount_value>0)){el.textContent="";return}
+  const ex=2000,sp=caPrice({price:ex},r),ps=caProducts(r),priced=ps.filter(p=>p.price!=null);
+  el.innerHTML=`Example: Original <s>${money(ex)}</s> → <b>Sale ${sp!=null?money(sp):"no change"}</b>${sp!=null?` <span class="mut">(${Math.round((ex-sp)/ex*100)}% OFF)</span>`:""}. <span class="mut">${ps.length} product${ps.length===1?"":"s"} included${ps.length-priced.length?`, ${ps.length-priced.length} without a price yet (not discounted until a price is set)`:""}.</span>`;
+  const e=$("#caerr");if(e)e.textContent="";
+}
+/* other enabled, published campaigns that overlap in time AND share products */
+function caOverlaps(r,id){const s=Date.parse(r.starts_at),e=Date.parse(r.ends_at),mine=new Set(caProducts(r).map(p=>p.id));
+  return S.camps.filter(c=>c.id!==id&&c.status==="published"&&c.enabled&&Date.parse(c.starts_at)<e&&Date.parse(c.ends_at)>s&&caProducts(c).some(p=>mine.has(p.id)))}
+ACT.casave=async a=>{
+  const r=caRow(a.dataset.mode),err=caCheck(r,a.dataset.mode==="published"),e=$("#caerr");
+  if(err){e.textContent=err;throw new Error(err)}
+  if(S.E.busy)throw new Error("Please wait until the banner upload has finished.");
+  if(r.status==="published"){
+    if(!r.banner_desktop&&!r.banner_mobile&&!confirm("No banner image is uploaded. A simple text banner with the campaign name will be shown. Continue?"))return;
+    const ov=caOverlaps(r,S.E.id);
+    if(ov.length&&!confirm(`This campaign overlaps with: ${ov.map(c=>c.name).join(", ")}.\n\nDiscounts never add up: each product gets only the single lowest price. Continue?`))return;
+  }
+  r.slug=caSlug(r.name,r.starts_at);
+  $$("#mbox [data-act=casave]").forEach(b=>b.disabled=true);
+  try{
+    const q=S.E.id?await sb.from("campaigns").update(r).eq("id",S.E.id).select("id").single():await sb.from("campaigns").insert(r).select("id").single();
+    if(q.error){if(q.error.code==="23505")throw new Error("A campaign with this name and start date already exists. Change the name or the start date.");if(q.error.code==="23514")throw new Error("The database refused these values: "+q.error.message);throw q.error}
+    S.E.id=q.data.id;S.E.status=r.status;
+    closeModal();const s=caStatus({...r,id:q.data.id})[0];
+    toast(r.status==="draft"?"Saved as draft. It is not shown on the website.":s==="Live"?"Published. The sale is LIVE on the website now.":s==="Scheduled"?"Published. It appears automatically "+caLocal(r.starts_at)+".":"Saved ("+s+").");
+    V.campaigns();
+  }finally{$$("#mbox [data-act=casave]").forEach(b=>b.disabled=false)}
+};
+/* preview: banners (desktop + phone), title, discount, dates and every sale product with its sale price */
+ACT.caprev=()=>{const r=caRow();const err=caCheck(r);if(err){$("#caerr").textContent=err;throw new Error(err)}caPreview(r,S.E.id,true)};
+ACT.prevcamp=async a=>{const c=S.camps.find(x=>x.id===a.dataset.id);caPreview(c,c.id,false)};
+function caPreview(r,id,fromForm){
+  S.caPrevBack=fromForm?{html:$("#mbox").innerHTML,E:S.E,vals:[...$$("#mbox input,#mbox select")].map(x=>[x.id,x.value,x.checked])}:null;
+  const ps=caProducts(r),others=S.camps.filter(c=>c.id!==id&&c.status==="published"&&c.enabled);
+  const desk=r.banner_desktop||r.banner_mobile,mob=r.banner_mobile||r.banner_desktop;
+  const bar=`<div style="display:flex;gap:12px 20px;justify-content:center;align-items:center;flex-wrap:wrap;background:#111;color:#fff;padding:10px;font-size:13px">${desk?`<b style="font:500 18px Georgia,serif">${esc(r.name)}</b>`:""}${r.show_countdown?'<span style="letter-spacing:.1em">00 DAYS · 00 HRS · 00 MIN · 00 SEC</span>':""}${r.show_button?`<span style="background:#fff;color:#111;padding:6px 14px;letter-spacing:.14em;font-size:11px">${esc(r.button_text||"SHOP SALE")}</span>`:""}</div>`;
+  const text=`<div style="background:#111;color:#fff;text-align:center;padding:26px 10px"><div style="font:500 34px Georgia,serif">${esc(r.name)}</div>${r.discount_type==="percent"?`<div style="letter-spacing:.2em;font-size:12px;margin-top:6px">${+r.discount_value}% OFF</div>`:""}</div>`;
+  modal(`<h2>Preview: ${esc(r.name)} <span class="tag ${caStatus(r)[1]}">${caStatus(r)[0]}</span></h2>
+   <p class="mut" style="margin-bottom:12px">${caLocal(r.starts_at)} → ${caLocal(r.ends_at)} · <b>${caValue(r)}</b> · ${r.scope==="all"?"Storewide":ps.length+" products"}${r.allow_coupons?"":" · coupons not allowed on sale items"}${r.badge_text?` · badge <span class="tag">${esc(r.badge_text)}</span>`:""}</p>
+   <h3 style="margin:8px 0">Desktop</h3><div style="border:1px solid var(--line);border-radius:6px;overflow:hidden">${desk?`<img src="${esc(desk)}" alt="" style="width:100%;height:auto;display:block">`:text}${bar}</div>
+   <h3 style="margin:14px 0 8px">Mobile</h3><div style="width:340px;max-width:100%;border:8px solid #111;border-radius:22px;overflow:hidden">${mob?`<img src="${esc(mob)}" alt="" style="width:100%;height:auto;display:block">`:text}${bar}</div>
+   <h3 style="margin:14px 0 8px">Sale products (${ps.length})</h3>
+   <div class="tw" style="max-height:320px"><table style="min-width:0"><tr><th></th><th>Product</th><th>Original</th><th>Sale price</th><th>Badge</th><th>Note</th></tr>${ps.map(p=>{const sp=caPrice(p,r),own=caOwn(p),
+     better=others.filter(c=>caCovers(c,p)).map(c=>caPrice(p,c)).filter(x=>x!=null);const best=Math.min(own??Infinity,...better);
+     const note=p.price==null?"No price yet":sp==null?"Discount too large – not applied":best<sp?`A lower price (${money(best)}) applies; the customer gets that one`:"";
+     return `<tr><td>${caImg(p)?`<img class="th" src="${esc(caImg(p))}" alt="" style="object-fit:contain">`:""}</td><td>${esc(p.name)}</td><td>${p.price!=null?money(p.price):'<span class="mut">—</span>'}</td><td>${sp!=null?`<b style="color:#b3261e">${money(sp)}</b>`:'<span class="mut">—</span>'}</td><td>${sp!=null?`<span class="tag">${Math.round((p.price-sp)/p.price*100)}% OFF</span>`:""}</td><td class="mut" style="font-size:12px">${note}</td></tr>`}).join("")||'<tr><td colspan="6" class="mut">No products selected.</td></tr>'}</table></div>
+   <div class="acts">${S.caPrevBack?'<button class="b o" data-act="caback">← Back to editing</button>':'<button class="b o" data-act="close">Close</button>'}${id?`<a class="b" href="../index.html?preview_campaign=${id}" target="_blank" style="text-decoration:none">Open preview on the website</a>`:'<span class="mut" style="align-self:center;font-size:12px">Save as draft to also preview it on the real website.</span>'}</div>`,true);
+}
+ACT.caback=()=>{const b=S.caPrevBack;if(!b)return closeModal();$("#mbox").innerHTML=b.html;S.E=b.E;
+  b.vals.forEach(([id,v,ch])=>{const x=id&&document.getElementById(id);if(x){x.value=v;if(x.type==="checkbox")x.checked=ch}});
+  caBanners();caPick();caCalc();["cas","cae","cav","cat"].forEach(i=>$("#"+i).addEventListener("input",caCalc));S.caPrevBack=null};
+
+/* ---------------- customer reviews (real reviews only) ---------------- */
+V.reviews=async()=>{
+  const [r,p]=await Promise.all([sb.from("reviews").select("*,products(name)").order("sort").order("created_at",{ascending:false}),sb.from("products").select("id,name").order("name")]);
+  if(r.error){if(/reviews/.test(r.error.message||""))throw new Error("Reviews need a one-time database update: run supabase/migration-kids-campaigns.sql.");throw r.error}
+  S.revs=r.data;S.rvProds=p.data||[];
+  $("#view").innerHTML=`<div class="panel" style="font-size:13px">Add only <b>real</b> reviews you received from customers (for example on WhatsApp or Instagram), and show a name only with the customer's permission. Only reviews marked <b>Show on website</b> appear on the homepage.</div>
+   <div class="bar"><button class="b" data-act="newrev">+ Add review</button></div>
+   <div class="tw"><table><tr><th>Review</th><th>Customer</th><th>Rating</th><th>Product</th><th>On website</th><th></th></tr>${S.revs.map(v=>`<tr><td style="max-width:420px">${esc(v.body)}</td><td>${esc(v.customer_name||"")}${v.customer_name&&!v.show_name?' <span class="mut">(hidden)</span>':""}</td><td>${v.rating?"★".repeat(v.rating):'<span class="mut">—</span>'}</td><td>${esc(v.products?v.products.name:"")}</td>
+   <td><input type="checkbox" ${v.approved?"checked":""} data-chg="revtog" data-id="${v.id}" aria-label="Show on website"></td><td style="white-space:nowrap"><button class="b o s" data-act="editrev" data-id="${v.id}">Edit</button> <button class="b d s" data-act="delrev" data-id="${v.id}">Delete</button></td></tr>`).join("")||'<tr><td colspan="6" class="mut">No reviews yet. The reviews section stays hidden on the website until you add one.</td></tr>'}</table></div>`;
+};
+CHG.revtog=async t=>{const {error}=await sb.from("reviews").update({approved:t.checked}).eq("id",t.dataset.id);if(error){t.checked=!t.checked;throw error}toast(t.checked?"Shown on the website":"Hidden from the website")};
+ACT.newrev=()=>revForm(null);ACT.editrev=a=>revForm(a.dataset.id);
+function revForm(id){const v=id?S.revs.find(x=>x.id===id):{customer_name:"",show_name:true,rating:5,body:"",product_id:null,approved:true,sort:0};S.E={id};
+  modal(`<h2>${id?"Edit":"Add"} review</h2><label class="f"><span>Review text (as the customer wrote it)</span><textarea id="rvb" rows="4" maxlength="1200">${esc(v.body)}</textarea></label>
+   <div class="r2"><label class="f"><span>Customer name (optional)</span><input id="rvn" maxlength="60" value="${esc(v.customer_name||"")}"></label><label class="f"><span>Show the name</span><select id="rvs"><option value="1" ${v.show_name?"selected":""}>Yes, the customer agreed</option><option value="0" ${!v.show_name?"selected":""}>No, hide the name</option></select></label></div>
+   <div class="r3"><label class="f"><span>Rating</span><select id="rvr"><option value="">No rating</option>${[5,4,3,2,1].map(n=>`<option value="${n}" ${+v.rating===n?"selected":""}>${"★".repeat(n)} (${n})</option>`).join("")}</select></label>
+   <label class="f"><span>Product (optional)</span><select id="rvp"><option value="">—</option>${S.rvProds.map(p=>`<option value="${p.id}" ${v.product_id===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select></label>
+   <label class="f"><span>Order (lower first)</span><input id="rvo" type="number" value="${+v.sort||0}"></label></div>
+   <label class="tg"><input type="checkbox" id="rva" ${v.approved?"checked":""}> Show on website</label>
+   <div class="acts"><button class="b o" data-act="close">Cancel</button><button class="b" data-act="saverev">Save</button></div>`)}
+ACT.saverev=async a=>{const row={body:$("#rvb").value.trim(),customer_name:$("#rvn").value.trim()||null,show_name:$("#rvs").value==="1",rating:$("#rvr").value?+$("#rvr").value:null,product_id:$("#rvp").value||null,sort:+$("#rvo").value||0,approved:$("#rva").checked};
+  if(row.body.length<2)throw new Error("Enter the review text");a.disabled=true;
+  try{const r=S.E.id?await sb.from("reviews").update(row).eq("id",S.E.id):await sb.from("reviews").insert(row);if(r.error)throw r.error;closeModal();toast("Review saved");V.reviews()}finally{a.disabled=false}};
+ACT.delrev=async a=>{if(!confirm("Delete this review?"))return;const r=await sb.from("reviews").delete().eq("id",a.dataset.id);if(r.error)throw r.error;toast("Deleted");V.reviews()};
+
+/* ---------------- newsletter sign-ups ---------------- */
+V.newsletter=async()=>{
+  const r=await sb.from("newsletter_subscribers").select("*").order("created_at",{ascending:false}).limit(5000);
+  if(r.error){if(/newsletter/.test(r.error.message||""))throw new Error("The newsletter needs a one-time database update: run supabase/migration-kids-campaigns.sql.");throw r.error}
+  S.subs=r.data;
+  $("#view").innerHTML=`<div class="cards"><div class="card"><small>Subscribers</small><b>${S.subs.length}</b></div></div><div class="bar"><button class="b o" data-act="subcsv">Export CSV</button></div>
+   <div class="tw"><table><tr><th>Email</th><th>Signed up</th><th></th></tr>${S.subs.map(s=>`<tr><td>${esc(s.email)}</td><td>${dt(s.created_at)}</td><td><button class="b d s" data-act="delsub" data-id="${s.id}">Remove</button></td></tr>`).join("")||'<tr><td colspan="3" class="mut">No sign-ups yet.</td></tr>'}</table></div>`;
+};
+ACT.subcsv=()=>{const csv=[["Email","Signed up"],...S.subs.map(s=>[s.email,s.created_at])].map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv"}));a.download="raas-newsletter.csv";a.click()};
+ACT.delsub=async a=>{if(!confirm("Remove this email address?"))return;const r=await sb.from("newsletter_subscribers").delete().eq("id",a.dataset.id);if(r.error)throw r.error;toast("Removed");V.newsletter()};
+
 /* ---------------- website customization (schema-driven, with live preview) ---------------- */
 const getP=(o,k)=>k.split(".").reduce((a,x)=>a&&a[x],o);
 const setP=(o,k,v)=>{const p=k.split(".");let a=o;while(p.length>1)a=a[p.shift()];a[p[0]]=v};
@@ -621,6 +881,7 @@ V.site=async()=>{
   if(ME.role!=="owner")throw new Error("Only owners can change the website");
   const r=await sb.from("site_config").select("data").eq("id","main").maybeSingle();if(r.error)throw r.error;
   S.draft=RAAS_merge(RAAS_DEFAULTS,(r.data&&r.data.data)||{});S.grp=S.grp||RAAS_SCHEMA[0].id;
+  const cr=await sb.from("categories").select("slug,name,active").order("sort");S.siteCats=cr.error?[]:cr.data;
   $("#view").innerHTML=`<div class="site"><div class="pane"><div class="panel"><select id="grp" data-chg="grp">${RAAS_SCHEMA.map(g=>`<option value="${g.id}" ${g.id===S.grp?"selected":""}>${g.title}</option>`).join("")}</select></div><div class="panel" id="sform"></div>
    <div class="acts" style="margin:0 0 20px;justify-content:flex-start"><button class="b" data-act="savesite">Save &amp; publish</button><button class="b o" data-act="discard">Discard changes</button><button class="b o" data-act="resetgrp">Reset section to defaults</button></div></div>
    <div class="pvw" id="pvw"><div class="bar" style="padding:8px;margin:0"><button class="b o s" data-act="pvd">Desktop</button><button class="b o s" data-act="pvm">Phone</button><a class="b o s" href="../index.html" target="_blank" style="text-decoration:none">Open site</a><span class="mut" style="align-self:center;font-size:12px">Live preview: changes show here instantly</span></div><iframe id="pv" src="../index.html?preview=1"></iframe></div></div>`;
@@ -629,9 +890,21 @@ V.site=async()=>{
 CHG.grp=t=>{S.grp=t.value;drawGroup();pvScroll()};
 ACT.pvd=()=>$("#pvw").classList.remove("m");ACT.pvm=()=>$("#pvw").classList.add("m");
 function pv(){clearTimeout(pv.t);pv.t=setTimeout(()=>{const f=$("#pv");f&&f.contentWindow&&f.contentWindow.postMessage({raasPreview:JSON.parse(JSON.stringify(S.draft))},"*")},120)}
-const SCR={hero:"#top",layers:"#top",motion:"#top",ticker:".ticker",sections:"#shop",sale:"#sale",banner:"#banner",about:"#about",contact:"footer",policies:"footer",footer:"footer",delivery:"#shop",colours:"",seccolors:"",sizes:"",type:"",brand:"",announcement:"",text:""};
+const SCR={tiles:"#cats-sec",ages:"#ages-sec",why:"#why-sec",instagram:"#insta-sec",sizeguide:"",hero:"#top",layers:"#top",motion:"#top",ticker:".ticker",sections:"#shop",sale:"#sale",banner:"#banner",about:"#about",contact:"footer",policies:"footer",footer:"footer",delivery:"#shop",colours:"",seccolors:"",sizes:"",type:"",brand:"",announcement:"",text:""};
 function pvScroll(){const f=$("#pv");f&&f.contentWindow&&f.contentWindow.postMessage({raasScroll:SCR[S.grp]||""},"*")}
-const SECN={ticker:"Moving text band",sale:"Sale strip",banner:"Motion banner",shop:"Products",about:"About"};
+const SECN={ticker:"Moving text band",sale:"Old store-wide sale strip",banner:"Motion banner",shop:"All products (with filters)",about:"About",categories:"Shop by Category",ages:"Shop by Age",newArrivals:"New Arrivals",bestSellers:"Best Sellers",why:"Why Choose RAAS",reviews:"Customer Reviews",instagram:"Instagram gallery",newsletter:"Newsletter"};
+/* "Opens" choices for tiles and size charts: fixed pages + your categories + your age groups */
+function targetOpts(only){const c=(S.siteCats||[]).map(x=>["cat:"+x.slug,"Category: "+x.name+(x.active?"":" (hidden)")]);
+  if(only==="cat")return [["all","All products"],...c];
+  return [["all","All products"],["new","New Arrivals"],["best","Best Sellers"],["sale","Sale (live campaigns)"],["boys","Boys"],["girls","Girls"],...c,...(S.draft.ageGroups||[]).map((g,i)=>["age:"+i,"Age: "+(g.label||"group "+(i+1))])]}
+function rowField(f,c,r,i){const v=r[c.k]??"",a=`data-rk="${f.k}" data-ri="${i}" data-rf="${c.k}"`,lab=x=>`<label>${esc(c.l)}${x}</label>`;
+  switch(c.t){
+    case"number":return lab(`<input type="number" step="0.5" min="0" ${a} data-rt="number" value="${esc(v)}">`);
+    case"textarea":return lab(`<textarea rows="4" ${a} style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px">${esc(v)}</textarea>`);
+    case"select":return lab(`<select ${a}>${c.opts.map(o=>`<option ${String(o)===String(v)?"selected":""}>${o}</option>`).join("")}</select>`);
+    case"target":{const o=targetOpts(c.only);if(v&&!o.some(x=>x[0]===v))o.push([v,v+" (not found)"]);return lab(`<select ${a}>${o.map(x=>`<option value="${esc(x[0])}" ${x[0]===(v||"all")?"selected":""}>${esc(x[1])}</option>`).join("")}</select>`)}
+    case"image":return `<div><span style="font-size:12px;color:var(--mut)">${esc(c.l)}</span><div class="cp" style="margin-top:2px"><input ${a} value="${esc(v)}" placeholder="https://… or upload"><label class="b o s" style="display:grid;place-items:center">Upload<input type="file" hidden accept="image/*" data-chg="rowup" data-rk="${f.k}" data-ri="${i}" data-rf="${c.k}"></label></div>${v?`<img src="${esc(v)}" alt="" style="height:48px;margin-top:4px;background:#eee">`:""}</div>`;
+    default:return lab(`<input ${a} value="${esc(v)}">`)}}
 const isVid=u=>/\.(mp4|webm|mov)(\?|$)/i.test(u||"");
 function drawGroup(){
   const g=RAAS_SCHEMA.find(x=>x.id===S.grp);$("#sform").innerHTML=`<h3>${g.title}</h3>`+g.fields.map(fld).join("");pv();
@@ -654,6 +927,7 @@ function fld(f){
       <label>Size (% of width) <input type="range" min="3" max="100" data-li="${i}" data-lf="w" value="${x.w}"><output>${x.w}</output></label><label>Opacity (%) <input type="range" min="5" max="100" data-li="${i}" data-lf="opacity" value="${x.opacity}"><output>${x.opacity}</output></label>
       <label>Movement <select data-li="${i}" data-lf="anim">${["float","spin","pulse","drift","none"].map(o=>`<option ${o===x.anim?"selected":""}>${o}</option>`).join("")}</select></label><label>Position <select data-li="${i}" data-lf="z">${["front","back"].map(o=>`<option ${o===x.z?"selected":""}>${o}</option>`).join("")}</select></label></div></div>`).join("")}<button class="b o s" data-act="layeradd">+ Add motion graphic</button></div>`;
     case"views":return `<div class="f">${L}${(v||[]).map((x,i)=>`<div class="mrow2"><input data-vi="${i}" data-vf="label" placeholder="Label (Back)" value="${esc(x.label||"")}"><input data-vi="${i}" data-vf="src" placeholder="Image URL" value="${esc(x.src||"")}"><label class="b o s">Upload<input type="file" hidden accept="image/*" data-chg="viewup" data-i="${i}"></label><button class="b d s" data-act="viewdel" data-i="${i}">✕</button></div>`).join("")}<button class="b o s" data-act="viewadd">+ Add view</button></div>`;
+    case"rows":return `<div class="f">${L}${(v||[]).map((r,i)=>`<div class="lay"><div class="r2" style="gap:8px">${f.cols.map(c=>rowField(f,c,r,i)).join("")}</div><div class="mrow" style="justify-content:flex-end"><button class="b o s" data-act="rowmv" data-k="${f.k}" data-i="${i}" data-d="-1" title="Move up">↑</button><button class="b o s" data-act="rowmv" data-k="${f.k}" data-i="${i}" data-d="1" title="Move down">↓</button><button class="b d s" data-act="rowdel" data-k="${f.k}" data-i="${i}">Remove</button></div></div>`).join("")||'<p class="mut" style="font-size:12px">Nothing added yet.</p>'}<button class="b o s" data-act="rowadd" data-k="${f.k}">+ Add</button></div>`;
     case"sections":return `<div class="f">${L}${(v||[]).map((x,i)=>`<div class="mrow2" style="grid-template-columns:1fr auto auto auto"><b>${SECN[x.id]||x.id}</b><label><input type="checkbox" data-si="${i}" ${x.show?"checked":""}> show</label><button class="b o s" data-act="secmv" data-i="${i}" data-d="-1">↑</button><button class="b o s" data-act="secmv" data-i="${i}" data-d="1">↓</button></div>`).join("")}</div>`;
   }
   return "";
@@ -669,6 +943,7 @@ document.addEventListener("input",e=>{
   if(t.dataset.li!=null){const Ly=S.draft.hero.layers[+t.dataset.li],f=t.dataset.lf;Ly[f]=["x","y","w","opacity"].includes(f)?+t.value:t.value;const o=t.parentElement.querySelector("output");if(o)o.textContent=t.value;return pv()}
   if(t.dataset.vi!=null){S.draft.hero.views[+t.dataset.vi][t.dataset.vf]=t.value;return pv()}
   if(t.dataset.si!=null){S.draft.sections[+t.dataset.si].show=t.checked;return pv()}
+  if(t.dataset.rk){const arr=getP(S.draft,t.dataset.rk);if(arr&&arr[+t.dataset.ri]){arr[+t.dataset.ri][t.dataset.rf]=t.dataset.rt==="number"?(t.value===""?"":+t.value):t.value;if(t.dataset.rk==="ageGroups"&&t.dataset.rf==="label"){}}return pv()}
   const k=t.dataset.k;if(!k)return;
   let val=coerce(k,t);
   if(t.dataset.t==="color"){if(!/^#[0-9a-f]{6}$/i.test(val))return;$$(`[data-k="${k}"]`,form).forEach(x=>{if(x!==t)x.value=val})}
@@ -680,6 +955,11 @@ CHG.siteup=async t=>{if(!t.files[0])return;toast("Uploading…");setP(S.draft,t.
 ACT.clearmedia=a=>{setP(S.draft,a.dataset.key,"");drawGroup()};
 CHG.viewup=async t=>{if(!t.files[0])return;toast("Uploading…");S.draft.hero.views[+t.dataset.i].src=await up(t.files[0],"site");drawGroup();toast("Uploaded")};
 CHG.layerup=async t=>{if(!t.files[0])return;toast("Uploading…");S.draft.hero.layers[+t.dataset.i].src=await up(t.files[0],"site");drawGroup();toast("Uploaded")};
+const rowSchema=k=>{for(const g of RAAS_SCHEMA)for(const f of g.fields)if(f.k===k)return f};
+ACT.rowadd=a=>{const k=a.dataset.k,f=rowSchema(k);let arr=getP(S.draft,k);if(!Array.isArray(arr)){arr=[];setP(S.draft,k,arr)}if(arr.length>=40)throw new Error("Up to 40 items");arr.push(JSON.parse(JSON.stringify(f.blank||{})));drawGroup()};
+ACT.rowdel=a=>{getP(S.draft,a.dataset.k).splice(+a.dataset.i,1);drawGroup()};
+ACT.rowmv=a=>{const arr=getP(S.draft,a.dataset.k),i=+a.dataset.i,j=i+ +a.dataset.d;if(j<0||j>=arr.length)return;[arr[i],arr[j]]=[arr[j],arr[i]];drawGroup()};
+CHG.rowup=async t=>{if(!t.files[0])return;toast("Uploading…");const url=await up(t.files[0],"site");const arr=getP(S.draft,t.dataset.rk);if(arr&&arr[+t.dataset.ri])arr[+t.dataset.ri][t.dataset.rf]=url;drawGroup();toast("Uploaded")};
 ACT.layeradd=()=>{S.draft.hero.layers.push({src:"",x:50,y:50,w:20,opacity:100,anim:"float",z:"front"});drawGroup()};
 ACT.layerdel=a=>{S.draft.hero.layers.splice(+a.dataset.i,1);drawGroup()};
 ACT.viewadd=()=>{S.draft.hero.views.push({label:"",src:""});drawGroup()};
@@ -832,7 +1112,7 @@ function tabWallet(){
   ${eTog("Show the hero video on the homepage","ext.wallet.enabled")}
   <div class="f"><span>Hero video (MP4 or WebM, max 50 MB) – <b>${st}</b></span>
    ${h.video?`<video id="wprev" src="${esc(h.video)}" muted controls playsinline autoplay loop style="width:100%;max-height:230px;border-radius:6px;background:repeating-conic-gradient(#d9d9d9 0 25%,#fff 0 50%) 0 0/18px 18px"></video>
-   <div id="wstat" class="wstat">${wStatHTML(h.video)}</div><div class="mut" style="font-size:12px;word-break:break-all">${esc(h.video)}</div>`:`<div class="mut" style="padding:20px;border:1px dashed #aaa;text-align:center">No video yet. The current image / built-in wallet is shown.</div>`}
+   <div id="wstat" class="wstat">${wStatHTML(h.video)}</div><div class="mut" style="font-size:12px;word-break:break-all">${esc(h.video)}</div>`:`<div class="mut" style="padding:20px;border:1px dashed #aaa;text-align:center">No video yet. The hero shows your fallback image, or else a collage of your own product photos (featured products first).</div>`}
    <div class="mrow"><label class="b s" id="wvbtn">${h.video?"Replace video":"Upload hero video"}<input type="file" hidden accept="video/mp4,video/webm,.mp4,.webm" data-chg="wvup" data-k="hero.video"></label>
    ${h.video?`<button class="b d s" data-act="emdel" data-k="hero.video">Delete video</button>`:""}</div></div>
   <h3 style="margin:14px 0 8px">Transparent background</h3>
@@ -863,7 +1143,7 @@ function wMsg(r){const M={
   error:["#b91c1c","This video could not be read by the browser."],unknown:["#6b7280","Could not check the video in time."]}[r.kind]||["#6b7280",""];
   return `<p style="font-size:12.5px;margin:6px 0;color:${M[0]}">${M[1]}</p>`}
 ACT.wreset=()=>{S.draft.ext.wallet=cl(RAAS_EXT_DEFAULTS.wallet);syncType();edDraw();touch();commit()};
-function syncType(){const h=S.draft.hero,w=S.draft.ext.wallet;h.mediaType=(w.enabled!==false&&(h.video||h.videoMobile))?"video":(h.image?"image":"3d")}
+function syncType(){const h=S.draft.hero,w=S.draft.ext.wallet;h.mediaType=(w.enabled!==false&&(h.video||h.videoMobile))?"video":(h.image?"image":"products")}
 function probeVideo(file){return new Promise((res,rej)=>{const v=document.createElement("video"),u=URL.createObjectURL(file),msg="This video cannot be read by the browser. Please export it as H.264 MP4 or WebM.";
   const tm=setTimeout(()=>done(rej,new Error(msg)),12000),done=(f,x)=>{clearTimeout(tm);URL.revokeObjectURL(u);f(x)};
   v.preload="metadata";v.muted=true;v.onloadedmetadata=()=>done(res,{w:v.videoWidth,h:v.videoHeight,d:v.duration});v.onerror=()=>done(rej,new Error(msg));v.src=u})}

@@ -3,29 +3,48 @@
    site_config) are merged over these defaults, so a missing value never breaks the site. */
 (function(){
 const D={
-  /* the 4 simple website colours + fonts. Defaults follow the black & warm-gold reference design. */
-  look:{bg:"#0c0c0c",section:"#161616",text:"#f4f1ea",accent:"#d8c9ae",headFont:"Urbanist",bodyFont:"Inter",radius:14},
+  /* the 4 simple website colours + fonts. Defaults: premium black & white, warm neutral sections, elegant serif headings. */
+  look:{bg:"#ffffff",section:"#f6f3ef",text:"#111111",accent:"#111111",headFont:"Cormorant Garamond",bodyFont:"Jost",radius:4},
   brand:{name:"RAAS",logoUrl:"",logoHeight:30,footerLogoUrl:"",footerLogoHeight:26},
   theme:{primary:"#000000",secondary:"#ffffff",bg:"#ffffff",text:"#0a0a0a",btn:"#000000",btnText:"#ffffff",header:"#ffffff",footer:"#000000",accent:"#000000",
          headFont:"Cormorant Garamond",bodyFont:"Inter",headSize:100,bodySize:15,radius:0,spacing:100,columns:4},
-  announcement:{enabled:true,items:["Cash on Delivery across Pakistan","New season arrivals"]},
-  hero:{title:"Wear Your *Identity*",desc:"Modern clothing, made with premium fabrics and a considered fit. Designed for everyday life.",btnText:"Shop Collection",btnLink:"#shop",
-        btn2Text:"Our Story",btn2Link:"#about",stats:["COD|Cash on delivery","Nationwide|Delivery across Pakistan","Premium|Quality fabrics"],
-        mediaType:"3d",image:"",imageMobile:"",video:"",videoMobile:"",poster:"",views:[],viewInterval:4800,sampleText:"RAAS",bgVideo:"",bgImage:"",bgOpacity:40,layers:[]},
-  motion:{loader:true,loaderText:"RAAS",loaderImage:"",loaderMs:1200,reveal:true,mask:true,cardReveal:true,cursor:true,magnetic:true,shine:true,float:true,parallax:true,glow:true,ticker:true,speed:1},
-  ticker:{words:["New Arrivals","T-Shirts","Hoodies","Shirts","Everyday Essentials"]},
-  sections:[{id:"ticker",show:true},{id:"sale",show:true},{id:"banner",show:false},{id:"shop",show:true},{id:"about",show:true}],
+  announcement:{enabled:true,items:["Free delivery on all products","Cash on Delivery across Pakistan"]},
+  hero:{title:"Little Styles. *Big Personalities.*",desc:"Premium clothing for little ones, thoughtfully designed for comfort, quality and everyday style.",btnText:"SHOP COLLECTION",btnLink:"#c/all",
+        btn2Text:"EXPLORE RAAS",btn2Link:"#about",stats:["Free Delivery|On all products","Cash on Delivery|Across Pakistan"],
+        /* products = a collage of your own product photos (featured first). image / video = your own upload. 3d = drawn sample garment */
+        mediaType:"products",image:"",imageMobile:"",video:"",videoMobile:"",poster:"",views:[],viewInterval:4800,sampleText:"RAAS",bgVideo:"",bgImage:"",bgOpacity:40,layers:[]},
+  motion:{loader:false,loaderText:"RAAS",loaderImage:"",loaderMs:1200,reveal:true,mask:true,cardReveal:false,cursor:false,magnetic:false,shine:false,float:false,parallax:false,glow:false,ticker:true,speed:1},
+  ticker:{words:["New Arrivals","Tracksuits","Frock Sets","Hoodies","Everyday Essentials"]},
+  /* homepage order. The sale campaign banner is always shown at the very top while a campaign is live (Admin > Sale & Campaigns). */
+  sections:[{id:"categories",show:true},{id:"ages",show:true},{id:"newArrivals",show:true},{id:"bestSellers",show:true},{id:"sale",show:true},{id:"shop",show:true},
+    {id:"why",show:true},{id:"reviews",show:true},{id:"instagram",show:true},{id:"about",show:true},{id:"newsletter",show:true},{id:"ticker",show:false},{id:"banner",show:false}],
+  /* Shop by Category tiles. Empty = made automatically from your visible categories (+ Boys / Girls / New Arrivals when products have them).
+     target: all | new | best | sale | boys | girls | cat:<category slug> | age:<number of the age group, 0 = first> */
+  catTiles:[],
+  /* Shop by Age: a product is shown in a group when one of its "Age Group / Kids Size" values falls inside from..to (years). */
+  ageGroups:[{label:"0–2 Years",from:0,to:2,image:""},{label:"2–4 Years",from:2,to:4,image:""},{label:"4–6 Years",from:4,to:6,image:""},{label:"6–8 Years",from:6,to:8,image:""},{label:"8–12 Years",from:8,to:12,image:""}],
+  /* Why Choose RAAS: list ONLY what RAAS really offers. icon: quality | fabric | style | delivery | cod | secure | returns | heart */
+  why:[{icon:"quality",title:"Quality Clothing",text:"Pieces chosen for quality, neat finishing and lasting wear."},
+       {icon:"fabric",title:"Comfortable Fabrics",text:"Soft, comfortable fabrics made for busy little days."},
+       {icon:"style",title:"Carefully Selected Styles",text:"Clean, modern designs for boys and girls."},
+       {icon:"delivery",title:"Free Delivery",text:"Free delivery on all products."},
+       {icon:"cod",title:"Cash on Delivery",text:"Pay when your order arrives, anywhere in Pakistan."}],
+  /* Instagram / social gallery: your real posts only (image + link). Empty = section hidden. */
+  instagram:{handle:"",items:[]},
+  /* Size guide (product page). Each chart: name, target (all or cat:<slug>), table = one row per line, cells separated by | (first line = headings).
+     Use your own verified measurements. No chart = the Size Guide link is hidden. */
+  sizeGuide:{note:"",charts:[]},
   banner:{media:"",poster:"",height:60,overlay:40,title:"",text:"",btnText:"",btnLink:"#shop",textColor:"#ffffff"},
   secColors:{headText:"#0a0a0a",annBg:"#000000",annText:"#ffffff",heroBg:"#000000",heroText:"#ffffff",tickBg:"#ffffff",tickText:"#0a0a0a",saleBg:"#f4f4f4",saleText:"#0a0a0a",shopBg:"#ffffff",shopText:"#0a0a0a",aboutBg:"#f4f4f4",aboutText:"#0a0a0a",footText:"#ffffff",pdpBg:"#ffffff"},
   sizes:{heroTitle:100,heroDesc:100,sectionTitle:100,nav:100,button:100,announce:100,ticker:100,cardName:100,cardPrice:100,pdpTitle:100,pdpPrice:100,about:100,footer:100},
   sale:{enabled:false,label:"Sale",percent:10,endsAt:""},
-  about:{text:"RAAS represents simplicity, confidence and timeless everyday style. We create clothing that combines comfortable fabrics, a considered fit and a refined, modern aesthetic."},
+  about:{text:"RAAS is a premium kids clothing brand for boys and girls. We bring together comfortable fabrics, clean designs and an easy fit, so little ones can look their best every day."},
   contact:{email:"",phone:"",whatsapp:"",instagram:"",facebook:"",tiktok:"",youtube:"",address:""},
-  delivery:{charge:"",freeAbove:"",info:"Cash on Delivery across Pakistan. Delivery charges are shown at checkout."},
+  delivery:{charge:0,freeAbove:"",info:"Free delivery on all products. Cash on Delivery across Pakistan."},
   policies:{privacy:"",returns:""},
-  footer:{about:"Modern clothing for everyday life."},
-  text:{navHome:"HOME",navShop:"SHOP",navAbout:"ABOUT US",navContact:"CONTACT",search:"SEARCH",searchPlaceholder:"Search clothing",cart:"CART",menu:"MENU",
-    collectionTitle:"All Products",emptyShop:"No products here yet.",sizes:"Sizes",fitDetails:"PRODUCT DETAILS",sortNew:"Newest",sortLo:"Price: low to high",sortHi:"Price: high to low",availAll:"All availability",availIn:"In stock",
+  footer:{about:"Premium, minimal clothing for boys and girls."},
+  text:{navHome:"HOME",navShop:"SHOP",navAbout:"ABOUT US",navContact:"CONTACT",search:"SEARCH",searchPlaceholder:"Search kids clothing",cart:"CART",menu:"MENU",
+    collectionTitle:"All Products",emptyShop:"No products here yet.",sizes:"Sizes",fitDetails:"PRODUCT DETAILS",sortNew:"Newest First",sortLo:"Price: Low to High",sortHi:"Price: High to Low",sortPop:"Popularity",availAll:"All availability",availIn:"In stock",
     aboutTitle:"About RAAS",shopSale:"SHOP THE SALE",featured:"FEATURED",soldOut:"SOLD OUT",inStock:"In stock",outStock:"Out of stock",
     colour:"COLOUR",addToCart:"ADD TO CART",buyNow:"BUY NOW",deliveryTitle:"DELIVERY",specsTitle:"PRODUCT DETAILS",offerEnds:"Offer ends in",zoom:"ZOOM",
     closeBtn:"CLOSE ✕",yourCart:"YOUR CART",emptyCart:"Your cart is empty.",remove:"Remove",subtotal:"Subtotal",delivery:"Delivery",total:"Total",
@@ -38,7 +57,15 @@ const D={
     sizeSelect:"SELECT SIZE",sizeRequired:"Please select your size.",sizeChoose:"Select size",cartSize:"Size",
     colourRequired:"Please select your colour.",
     ageSelect:"AGE GROUP / KIDS SIZE",ageRequired:"Please select the age group.",ageChoose:"Select age group",cartAge:"Age",
-    noBackend:"Ordering is not available yet.",orderDone:"Order {n} received. We will call you to confirm it."}
+    noBackend:"Ordering is not available yet.",orderDone:"Order {n} received. We will call you to confirm it.",
+    catTitle:"Shop by Category",ageTitle:"Shop by Age",newTitle:"New Arrivals",bestTitle:"Best Sellers",whyTitle:"Why Choose RAAS",reviewsTitle:"What Parents Say",
+    instaTitle:"Follow Us",newsTitle:"Join the RAAS Family",newsText:"New arrivals and sale news, straight to your inbox.",newsPlaceholder:"Your email address",newsBtn:"SUBSCRIBE",newsOk:"Thank you for subscribing!",
+    viewAll:"VIEW ALL",quickView:"QUICK VIEW",viewDetails:"View full details",filters:"FILTERS",clearAll:"Clear all",showResults:"SHOW {n} PRODUCTS",results:"{n} products",noResults:"No products match these filters.",
+    fGender:"Boys / Girls",fAge:"Age Group",fCat:"Category",fSize:"Size",fColour:"Colour",fPrice:"Price Range",fAvail:"Availability",fInStock:"In stock only",priceMin:"Min",priceMax:"Max",
+    boys:"Boys",girls:"Girls",unisex:"Unisex",allProducts:"All Products",newBadge:"NEW",saleBadge:"SALE",sale:"SALE",
+    saleTitle:"Sale",saleEnded:"This sale has ended. Original prices are back.",saleEnds:"Sale ends in",
+    sizeGuide:"Size Guide",related:"You May Also Like",fabric:"Fabric",prevImg:"Previous image",nextImg:"Next image",home:"Home",
+    previewNote:"Campaign preview: this is how the sale will look. It is not live and ordering is switched off here.",pricesUpdated:"Prices were updated to the latest prices."}
 };
 function merge(a,b){
   if(Array.isArray(a)||typeof a!=="object"||a===null)return b===undefined?a:b;
@@ -69,7 +96,7 @@ const S=[
   {k:"hero.title",l:"Headline (put *stars* around words to show them in light italic)",t:"text"},{k:"hero.desc",l:"Description",t:"textarea"},{k:"hero.btnText",l:"Button text",t:"text"},{k:"hero.btnLink",l:"Button link",t:"text"},
   {k:"hero.btn2Text",l:"Second button text (empty = hidden)",t:"text"},{k:"hero.btn2Link",l:"Second button link",t:"text"},
   {k:"hero.stats",l:"Highlights under the buttons, one per line: big text|small text (empty = hidden)",t:"list"},
-  {k:"hero.mediaType",l:"Hero media (3d = built-in sample garment)",t:"select",opts:["3d","image","video"]},
+  {k:"hero.mediaType",l:"Hero media (products = collage of your product photos, image / video = your upload, 3d = drawn sample garment)",t:"select",opts:["products","image","video","3d"]},
   {k:"hero.sampleText",l:"Text on the sample garment",t:"text"},
   {k:"hero.image",l:"Hero image (PNG/WebP, transparent best)",t:"image"},{k:"hero.imageMobile",l:"Hero image for phones (optional)",t:"image"},
   {k:"hero.video",l:"Hero video (MP4/WebM)",t:"video"},{k:"hero.videoMobile",l:"Hero video for phones (optional)",t:"video"},{k:"hero.poster",l:"Video poster image (optional)",t:"image"},
@@ -87,7 +114,18 @@ const S=[
   {k:"banner.title",l:"Title",t:"text"},{k:"banner.text",l:"Text",t:"textarea"},{k:"banner.btnText",l:"Button text",t:"text"},{k:"banner.btnLink",l:"Button link",t:"text"},{k:"banner.textColor",l:"Text colour",t:"color"}]},
  {id:"ticker",title:"Moving text band",fields:[{k:"ticker.words",l:"Words (one per line)",t:"list"}]},
  {id:"sections",title:"Homepage sections",fields:[{k:"sections",l:"Order and visibility",t:"sections"}]},
- {id:"sale",title:"Store-wide sale",fields:[{k:"sale.enabled",l:"Sale active",t:"toggle"},{k:"sale.label",l:"Sale name",t:"text"},{k:"sale.percent",l:"Discount (%)",t:"range",min:1,max:90,step:1},{k:"sale.endsAt",l:"Ends at (empty = no countdown)",t:"datetime"}]},
+ {id:"tiles",title:"Shop by Category tiles",fields:[{k:"catTiles",l:"Tiles in order. Leave empty to build them automatically from your visible categories.",t:"rows",
+   cols:[{k:"label",l:"Name",t:"text"},{k:"target",l:"Opens",t:"target"},{k:"image",l:"Image (empty = first product photo)",t:"image"}],blank:{label:"",target:"all",image:""}}]},
+ {id:"ages",title:"Shop by Age",fields:[{k:"ageGroups",l:"Age groups. A product appears in a group when one of its Age Group / Kids Size values falls between From and To (years).",t:"rows",
+   cols:[{k:"label",l:"Label",t:"text"},{k:"from",l:"From (years)",t:"number"},{k:"to",l:"To (years)",t:"number"},{k:"image",l:"Image (optional)",t:"image"}],blank:{label:"",from:0,to:2,image:""}}]},
+ {id:"why",title:"Why choose RAAS",fields:[{k:"why",l:"Points. Only list services and promises RAAS really offers.",t:"rows",
+   cols:[{k:"icon",l:"Icon",t:"select",opts:["quality","fabric","style","delivery","cod","secure","returns","heart"]},{k:"title",l:"Title",t:"text"},{k:"text",l:"Text",t:"text"}],blank:{icon:"heart",title:"",text:""}}]},
+ {id:"instagram",title:"Instagram / social gallery",fields:[{k:"instagram.handle",l:"Handle shown above the gallery (e.g. @raas.kids)",t:"text"},
+   {k:"instagram.items",l:"Your real posts: image + link to the post. Empty = section hidden.",t:"rows",cols:[{k:"image",l:"Image",t:"image"},{k:"link",l:"Post link",t:"text"}],blank:{image:"",link:""}}]},
+ {id:"sizeguide",title:"Size guide",fields:[{k:"sizeGuide.charts",l:"Charts. Table: one row per line, cells separated by | (first line = headings). Use your own verified measurements.",t:"rows",
+   cols:[{k:"name",l:"Chart name",t:"text"},{k:"target",l:"Used for",t:"target",only:"cat"},{k:"table",l:"Table",t:"textarea"}],blank:{name:"",target:"all",table:"Size | Age | Chest | Length"}},
+   {k:"sizeGuide.note",l:"Note under every chart (e.g. how to measure)",t:"textarea"}]},
+ {id:"sale",title:"Store-wide sale (old; use Sale & Campaigns instead)",fields:[{k:"sale.enabled",l:"Sale active",t:"toggle"},{k:"sale.label",l:"Sale name",t:"text"},{k:"sale.percent",l:"Discount (%)",t:"range",min:1,max:90,step:1},{k:"sale.endsAt",l:"Ends at (empty = no countdown)",t:"datetime"}]},
  {id:"about",title:"About",fields:[{k:"about.text",l:"About text",t:"textarea"}]},
  {id:"contact",title:"Contact & social",fields:[{k:"contact.email",l:"Email",t:"text"},{k:"contact.phone",l:"Phone",t:"text"},{k:"contact.whatsapp",l:"WhatsApp number (with country code)",t:"text"},{k:"contact.instagram",l:"Instagram URL",t:"text"},{k:"contact.facebook",l:"Facebook URL",t:"text"},{k:"contact.tiktok",l:"TikTok URL",t:"text"},{k:"contact.youtube",l:"YouTube URL",t:"text"},{k:"contact.address",l:"Store address",t:"text"}]},
  {id:"delivery",title:"Delivery",fields:[{k:"delivery.charge",l:"Delivery charge (PKR)",t:"number"},{k:"delivery.freeAbove",l:"Free delivery above (PKR, empty = never)",t:"number"},{k:"delivery.info",l:"Delivery information on product pages",t:"textarea"}]},
