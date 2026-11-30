@@ -71,7 +71,8 @@ input.bad{border-color:#b00020!important;background:#fff8f8}
 .imgs{display:flex;gap:8px;flex-wrap:wrap}
 .im{position:relative;width:74px;height:74px}.im img{width:100%;height:100%;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
 .im button{position:absolute;top:2px;background:#fff;border:1px solid #ccc;border-radius:3px;font-size:10px;padding:0 4px;cursor:pointer}
-.im .x{right:2px}.im .m{left:2px}
+.im .x{right:2px}.im .m{left:2px}.im .e{left:2px}
+.mainimg .e{position:absolute;top:4px;left:4px;background:#fff;color:#000;border:1px solid #ccc;border-radius:50%;width:22px;height:22px;cursor:pointer;font-size:12px;line-height:1;padding:0}
 .addimg{width:74px;height:74px;border:1px dashed #aaa;border-radius:4px;display:grid;place-items:center;font-size:11px;color:var(--mut);cursor:pointer;text-align:center}
 .site{display:grid;grid-template-columns:minmax(300px,400px) 1fr;gap:16px;align-items:start}
 .site .pane{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
@@ -116,6 +117,7 @@ input.bad{border-color:#b00020!important;background:#fff8f8}
 <script src="../shared/supabase-config.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/raas-extras.js"></script>
+<script src="image-editor.js"></script>
 <script>
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=x=>String(x??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -255,7 +257,7 @@ function prodForm(id){
    <div class="r2">${L("Product category",`<select id="pcat"><option value="">— none —</option>${S.cats.map(c=>`<option value="${c.id}" ${p.category_id===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}</select>`)}
    ${L("Original price (PKR, per piece)",`<input id="pprice" type="number" min="0" value="${p.price??""}">`)}</div>
    <div class="r2">${L("Discounted / sale price (PKR, per piece, optional)",`<input id="psale" type="number" min="0" value="${p.sale_price??""}" placeholder="leave empty for no discount">`)}${L("SKU (optional)",`<input id="psku" value="${esc(p.sku||"")}">`)}</div>
-   <div class="f"><span>Main product image (only one needed)</span><div class="mainimg"><div id="mimg"></div><label class="b o s">Upload image<input type="file" accept="image/*" hidden data-chg="mimgup"></label></div></div>
+   <div class="f"><span>Main product image (only one needed)</span><div class="mainimg"><div id="mimg"></div><label class="b o s">Upload image<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden data-chg="mimgup"></label></div></div>
    ${L("Description",`<textarea id="pdesc" rows="3">${esc(p.description)}</textarea>`)}
    <div id="pdbox"><h3 style="margin-bottom:8px">Scheduled / percentage discount <span class="mut" style="font-weight:400">(optional, the discounted price above wins if both are set)</span></h3>
     <label class="tg"><input type="checkbox" id="pden" ${p.discount_value!=null?"checked":""}> Discount enabled</label>
@@ -299,8 +301,8 @@ function drawCols(){
   $("#cols").innerHTML=S.E.cols.map((c,i)=>`<div class="colb" data-i="${i}"><div class="h"><input data-ci="${i}" data-cf="name" placeholder="Colour name (e.g. Navy Blue)" value="${esc(c.name)}" aria-label="Colour name">
     <div class="hexf"><i class="swatch" id="sw-${i}" aria-hidden="true"></i><input data-ci="${i}" data-cf="hex" value="${esc(normHex(c.hex)||c.hex||"")}" placeholder="HEX e.g. #000080" maxlength="7" spellcheck="false" autocomplete="off" aria-label="HEX colour code"></div>
     <input type="number" min="0" data-ci="${i}" data-cf="stock" placeholder="Stock" value="${c.stock}" aria-label="Stock"><button class="b d s" type="button" data-act="delcol" data-i="${i}">Remove</button></div><p class="hexerr" id="he-${i}" hidden>${HEX_MSG}</p>
-    <div class="cimg"><span class="cil">Images (${c.images.length}/${MAXCOLIMG}):</span>${c.images.map((u,k)=>`<div class="im"><img src="${esc(u)}" alt="${esc(c.name||"Colour")} image ${k+1}"><button class="x" type="button" data-act="rmcolimg" data-i="${i}" data-k="${k}" title="Remove this image">✕</button></div>`).join("")}${c.uploading?'<div class="im empty busy">Uploading…</div>':c.images.length?"":'<div class="im empty">No image</div>'}
-     ${c.images.length<MAXCOLIMG?`<label class="b o s"${c.uploading?' style="opacity:.5;pointer-events:none"':""}>${c.images.length?"+ Add images":"Upload images"}<input type="file" accept="image/*" multiple hidden data-chg="colimgup" data-i="${i}" aria-label="Upload ${esc(c.name||"colour")} images"></label>`:""}</div></div>`).join("");
+    <div class="cimg"><span class="cil">Images (${c.images.length}/${MAXCOLIMG}):</span>${c.images.map((u,k)=>`<div class="im"><img src="${esc(u)}" alt="${esc(c.name||"Colour")} image ${k+1}"><button class="e" type="button" data-act="editcolimg" data-i="${i}" data-k="${k}" title="Crop / rotate this image">✎</button><button class="x" type="button" data-act="rmcolimg" data-i="${i}" data-k="${k}" title="Remove this image">✕</button></div>`).join("")}${c.uploading?'<div class="im empty busy">Uploading…</div>':c.images.length?"":'<div class="im empty">No image</div>'}
+     ${c.images.length<MAXCOLIMG?`<label class="b o s"${c.uploading?' style="opacity:.5;pointer-events:none"':""}>${c.images.length?"+ Add images":"Upload images"}<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden data-chg="colimgup" data-i="${i}" aria-label="Upload ${esc(c.name||"colour")} images"></label>`:""}</div></div>`).join("");
   S.E.cols.forEach((_,i)=>paintHex(i));
   const t=$("#tstock");if(t)t.textContent=S.E.cols.reduce((a,c)=>a+(+c.stock||0),0);
   const ab=$("#addcolb");if(ab){const full=S.E.cols.length>=MAXCOLS;ab.disabled=full;ab.textContent=full?`Maximum ${MAXCOLS} colours reached`:`+ Add colour (${S.E.cols.length}/${MAXCOLS})`}
@@ -311,13 +313,27 @@ const MAXCOLS=10,MAXCOLIMG=10;
 const colImgs=c=>{const out=[];[...(Array.isArray(c.images)?c.images:[]),c.image].forEach(x=>{x=typeof x==="string"?x.trim():"";if(x&&!out.includes(x))out.push(x)});return out};
 CHG.colimgup=async t=>{
   const fs=[...t.files],c=S.E.cols[+t.dataset.i];t.value="";if(!fs.length||!c)return;
-  if(fs.some(f=>!/^image\//.test(f.type)))throw new Error("Please choose image files only (JPG, PNG or WEBP).");
+  if(fs.some(f=>!RaasImageEditor.isImage(f)))throw new Error("Please choose image files only (JPG, JPEG, PNG or WEBP).");
   if(fs.some(f=>f.size>MAXIMG))throw new Error("Each image must be 8 MB or smaller.");
   if(c.images.length+fs.length>MAXCOLIMG)throw new Error(`A colour can have up to ${MAXCOLIMG} images (this colour has ${c.images.length}).`);
-  const E=S.E;c.uploading=true;E.busy++;drawCols();toast(fs.length>1?`Uploading ${fs.length} colour images…`:"Uploading colour image…");
-  try{for(const f of fs){const url=await up(f,"products");c.images.push(url)}toast(`${fs.length>1?fs.length+" images":"Image"} added to ${c.name.trim()||"this colour"}`)}
+  const E=S.E;E.busy++;let n=0;
+  try{for(let j=0;j<fs.length;j++){
+      const f=await RaasImageEditor.open(fs[j],{title:`Edit image – ${c.name.trim()||"colour "+(+t.dataset.i+1)}`,counter:fs.length>1?`${j+1} of ${fs.length}`:""});
+      if(!f)continue;   // Cancel = this image is not added
+      c.uploading=true;if(S.E===E&&$("#cols"))drawCols();toast("Uploading colour image…");
+      c.images.push(await up(f,"products"));n++;c.uploading=false;if(S.E===E&&$("#cols"))drawCols()}
+    if(n)toast(`${n>1?n+" images":"Image"} added to ${c.name.trim()||"this colour"}`)}
   finally{c.uploading=false;E.busy--;if(S.E===E&&$("#cols"))drawCols()}
 };
+/* ✎ on an uploaded colour image: edit it again; the edited copy replaces only that one image */
+ACT.editcolimg=async a=>{
+  const E=S.E,c=E.cols[+a.dataset.i],k=+a.dataset.k,old=c&&c.images[k];if(!old)return;
+  E.busy++;
+  try{const f=await RaasImageEditor.open(old,{title:`Edit image – ${c.name.trim()||"colour "+(+a.dataset.i+1)}`});
+    if(!f||f.size>MAXIMG*3)return f&&toast("The edited image is too large",true);
+    c.uploading=true;if(S.E===E&&$("#cols"))drawCols();toast("Uploading edited image…");
+    const url=await up(f,"products"),at=c.images.indexOf(old);if(at>-1)c.images[at]=url;else c.images.push(url);toast("Image updated")}
+  finally{c.uploading=false;E.busy--;if(S.E===E&&$("#cols"))drawCols()}};
 ACT.rmcolimg=a=>{const c=S.E.cols[+a.dataset.i];if(c){c.images.splice(+a.dataset.k,1);drawCols()}};
 /* Kids' Age Group / Kids Size (optional). Presets + custom values, stored in products.age_groups */
 const AGE_GROUPS=["Newborn / Zero Size","0–3 Months","3–6 Months","6–12 Months","1 Year","2 Years","3 Years","4 Years","5 Years","6 Years","7 Years","8 Years"];
@@ -344,7 +360,7 @@ function drawSizes(){
 CHG.sizetog=t=>{const set=new Set(S.E.sizes);t.checked?set.add(t.value):set.delete(t.value);S.E.sizes=SIZES.map(z=>z[0]).filter(c=>set.has(c));drawSizes()};
 ACT.szall=()=>{S.E.sizes=SIZES.map(z=>z[0]);drawSizes()};
 ACT.szclear=()=>{S.E.sizes=[];drawSizes()};
-function drawMain(){$("#mimg").innerHTML=S.E.image?`<div class="im"><img src="${esc(S.E.image)}"><button class="x" type="button" data-act="rmmain">✕</button></div>`:'<div class="mut">No image yet</div>'}
+function drawMain(){$("#mimg").innerHTML=S.E.mainBusy?'<div class="mut">Uploading…</div>':S.E.image?`<div class="im"><img src="${esc(S.E.image)}"><button class="e" type="button" data-act="editmain" title="Crop / rotate this image">✎</button><button class="x" type="button" data-act="rmmain">✕</button></div>`:'<div class="mut">No image yet</div>'}
 /* sizes the admin can enable per product (code stored in the database -> full name shown everywhere) */
 const SIZES=[["XS","Extra Small"],["S","Small"],["M","Medium"],["L","Large"],["XL","Extra Large"],["XXL","Double Extra Large"],["XXXL","Triple Extra Large"]];
 const sizeName=c=>{const x=SIZES.find(z=>z[0]===String(c||"").toUpperCase());return x?`${x[1]} (${x[0]})`:(c?String(c):"")};
@@ -353,7 +369,18 @@ ACT.addspec=()=>{S.E.specs.push({k:"",v:""});drawSpecs();const i=$$("#specs .spe
 ACT.delspec=a=>{S.E.specs.splice(+a.dataset.i,1);drawSpecs()};
 CHG.specpreset=t=>{if(t.value){S.E.specs.push({k:t.value,v:""});drawSpecs();t.value=""}};
 ACT.rmmain=()=>{S.E.image="";drawMain()};
-CHG.mimgup=async t=>{if(!t.files[0])return;toast("Uploading…");S.E.image=await up(t.files[0],"products");drawMain();toast("Image uploaded")};
+/* main image: opens in the image editor first (crop / rotate / zoom / preview), the result is uploaded */
+async function mainImg(src){
+  const E=S.E,f=await RaasImageEditor.open(src,{title:"Edit main product image"});if(!f)return;
+  if(f.size>MAXIMG*3)throw new Error("The edited image is too large");
+  E.busy++;E.mainBusy=true;if(S.E===E&&$("#mimg"))drawMain();toast("Uploading…");
+  try{const url=await up(f,"products");E.image=url;toast("Image uploaded")}
+  finally{E.busy--;E.mainBusy=false;if(S.E===E&&$("#mimg"))drawMain()}}
+CHG.mimgup=async t=>{const f=t.files[0];t.value="";if(!f)return;
+  if(!RaasImageEditor.isImage(f))throw new Error("Please choose a JPG, JPEG, PNG or WEBP image.");
+  if(f.size>MAXIMG)throw new Error("Image must be 8 MB or smaller.");
+  await mainImg(f)};
+ACT.editmain=async()=>{if(S.E.image)await mainImg(S.E.image)};
 $("#mbox").addEventListener("input",e=>{const t=e.target;if(t.dataset.ci!=null){const c=S.E.cols[+t.dataset.ci];c[t.dataset.cf]=t.dataset.cf==="stock"?Math.max(0,parseInt(t.value)||0):t.value;if(t.dataset.cf==="hex")paintHex(+t.dataset.ci);const ts=$("#tstock");if(ts)ts.textContent=S.E.cols.reduce((a,c)=>a+(+c.stock||0),0)}
   if(t.dataset.si!=null)S.E.specs[+t.dataset.si][t.dataset.sf]=t.value;});
 /* leaving a HEX field: tidy it up (#fff -> #FFFFFF, 000080 -> #000080) or show the error */
@@ -370,7 +397,7 @@ ACT.saveprod=async a=>{
       specs:S.E.specs.map(x=>({k:x.k.trim(),v:x.v.trim()})).filter(x=>x.k&&x.v),
       sizes:SIZES.map(z=>z[0]).filter(c=>S.E.sizes.includes(c))};
     if(!row.name)throw new Error("Product name is required");
-    if(S.E.busy)throw new Error("Please wait until the colour image upload has finished.");
+    if(S.E.busy)throw new Error("Please wait until the image upload has finished.");
     const kids=$("#pkids").checked;
     if(kids&&!S.E.ages.length)throw new Error("Tick at least one Age Group / Kids Size, or switch off \"kids' product\".");
     if(kids||S.E.hasAges)row.age_groups=kids?S.E.ages:[];   // only sent when the database has the column (see migration-colour-images-age.sql)
