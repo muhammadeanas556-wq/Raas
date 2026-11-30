@@ -1,0 +1,44 @@
+RAAS UPDATE: COLOUR VARIATION PHOTOS (up to 10 per product) + AGE GROUP / KIDS AGE
+
+Do the steps in this order.
+
+1. DATABASE (Supabase > SQL Editor > New query): paste and run  supabase/migration-colours-age.sql
+   (once; safe to repeat; run it after migration-order-prices.sql). RUN THIS BEFORE uploading the new files.
+   It only ADDS things. Nothing is deleted or changed in your products, colours, stock, orders, coupons or settings.
+   - product_colours.image   new optional column: the photo of the product in that colour
+   - products.age_groups     new optional column: the age groups / kids sizes of the product (max 30)
+   - place_order             same as before, plus: the age group is checked and saved with each order line,
+                             and the order line keeps the selected colour's photo
+   Note: if you ever run migration-sizes.sql or migration-order-prices.sql again, run this file again afterwards.
+
+2. WEBSITE: replace these files in your repo (same folders):
+     index.html                          REPLACE  storefront
+     admin/index.html                    REPLACE  admin
+     supabase/schema.sql                 REPLACE  fresh installs only (already includes step 1)
+     supabase/migration-colours-age.sql  NEW
+   Do NOT touch: shared/config.js, shared/supabase-config.js, shared/raas-extras.js, google-sheets/Code.gs.
+   No Google Sheets / Apps Script change is needed.
+
+3. Hard refresh (Ctrl+F5) the website and the admin.
+
+ADMIN (Products > Add / Edit product)
+ - Main product image: unchanged. It is the default image on the website.
+ - "Product Colors / Color Variations": up to 10 colours. Each colour: name, HEX code, stock and an optional
+   colour photo (Upload / Replace / ✕ remove, with preview). "+ Add colour" disappears at 10 (counter "n / 10").
+   Every product still needs at least one colour (stock is counted per colour, as before).
+ - "Age Group / Kids Age" (optional): tick preset ages / kids sizes, or type a custom one and press "+ Add custom age".
+     no age ticked  -> nothing is shown (adult clothing, accessories)
+     one age        -> shown on the product page; saved with the order automatically
+     several ages   -> the customer must choose one before Add to cart / Buy now
+ - Orders: the age is shown in the "Size / Age" column; CSV export has a new last column "Age group".
+
+CUSTOMER
+ - The product opens with the main image. Clicking a colour switches the big image to that colour's photo
+   (the main image stays as the 2nd thumbnail). A colour without a photo shows the main image.
+ - Colour name appears on hover (desktop) and when selected (desktop + mobile); the selected swatch has a ring.
+ - Age: shown under the colours and in PRODUCT DETAILS. Several ages = "SELECT AGE" buttons, required.
+ - Cart / checkout / order keep the chosen colour, size and age. Google Sheets: the age goes into the
+   existing "Product Size" column (e.g. "Age: 3–4 Years" or "M / Age: 3–4 Years").
+
+The new customer texts ("AGE GROUP", "SELECT AGE", "Please select the age group.", "Age") are built into
+index.html, so shared/config.js did not need to change.
