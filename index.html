@@ -605,13 +605,10 @@ function buildSettings(){
 }
 const SIZE_LIST=[["XS","Extra Small"],["S","Small"],["M","Medium"],["L","Large"],["XL","Extra Large"],["XXL","Double Extra Large"],["XXXL","Triple Extra Large"]];
 const sizeName=c=>{const x=SIZE_LIST.find(z=>z[0]===String(c||"").toUpperCase());return x?x[1]+" ("+x[0]+")":esc(c||"")};
-/* texts added with the age-group update: editable in Admin > Website texts when a key with this name exists, otherwise these defaults */
-const T2=(k,d)=>{const v=T(k);return v===k?d:v};
-const ageLbl=()=>T2("ageGroup","AGE GROUP"),ageSel=()=>T2("ageSelect","SELECT AGE"),ageReq=()=>T2("ageRequired","Please select the age group."),cartAge=()=>T2("cartAge","Age");
 const mapProduct=p=>{
-  let cols=(p.product_colours||[]).sort((a,b)=>a.sort-b.sort).map(c=>({id:c.id,name:esc(c.name),hex:/^#[0-9a-f]{3,8}$/i.test(c.hex)?c.hex:"#141414",inStock:c.stock>0,stock:c.stock,image:c.image||"",images:p.image?[p.image]:c.image?[c.image]:(c.images||[]).slice(0,1)}));
+  let cols=(p.product_colours||[]).sort((a,b)=>a.sort-b.sort).map(c=>({id:c.id,name:esc(c.name),hex:/^#[0-9a-f]{3,8}$/i.test(c.hex)?c.hex:"#141414",inStock:c.stock>0,stock:c.stock,images:(c.images||[]).filter(x=>typeof x==="string"&&x.trim()).slice(0,1)}));
   if(!cols.length)cols=[{id:null,name:"Default",hex:"#141414",inStock:false,images:[]}];
-  return {id:p.id,name:esc(p.name),category:p.categories?p.categories.slug:"",description:esc(p.description),price:num(p.price),salePrice:(num(p.sale_price)!=null&&num(p.price)!=null&&+p.sale_price<+p.price)?+p.sale_price:null,sku:esc(p.sku||""),sizes:SIZE_LIST.map(z=>z[0]).filter(c=>(p.sizes||[]).includes(c)),ages:(p.age_groups||[]).map(String).filter(a=>a.trim()),image:p.image||"",featured:p.featured,video:p.video_url,
+  return {id:p.id,name:esc(p.name),category:p.categories?p.categories.slug:"",description:esc(p.description),price:num(p.price),salePrice:(num(p.sale_price)!=null&&num(p.price)!=null&&+p.sale_price<+p.price)?+p.sale_price:null,sku:esc(p.sku||""),sizes:SIZE_LIST.map(z=>z[0]).filter(c=>(p.sizes||[]).includes(c)),ages:(Array.isArray(p.age_groups)?p.age_groups:[]).map(x=>String(x||"").trim()).filter(Boolean),image:p.image||"",featured:p.featured,video:p.video_url,
     specs:(p.specs||[]).filter(x=>x&&String(x.k||"").trim()&&String(x.v||"").trim()).map(x=>({k:esc(x.k),v:esc(x.v)})),
     discount:p.discount_value!=null?{type:p.discount_type,value:+p.discount_value,startsAt:p.discount_start,endsAt:p.discount_end}:null,colours:cols};
 };
@@ -667,7 +664,10 @@ function garment(hex,label,bg){
   return `<svg class="garment" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid ${bg?"slice":"meet"}">${bg?`<rect width="400" height="400" fill="${bg}"/>`:""}<ellipse cx="200" cy="345" rx="95" ry="10" fill="#000" opacity=".15"/>${tee}</svg>`}
 function shade(h,p){const n=parseInt(h.slice(1),16),f=v=>Math.max(0,Math.min(255,v+p*2.55|0));return "#"+((1<<24)+(f(n>>16)<<16)+(f(n>>8&255)<<8)+f(n&255)).toString(16).slice(1)}
 const frameHTML=(img,i,hex)=>img?`<img src="${img}" alt="" loading="lazy">`:garment(hex,CFG.hero.sampleText,"#1d1c19");
-function frames(col){return col.images&&col.images.length?col.images:[null]}   // one main image per product
+/* main product image (shown by default); old products without one use the first colour photo */
+function mainFrames(p){const m=p.image||((p.colours.find(c=>c.images&&c.images[0])||{}).images||[])[0];return [m||null]}
+/* product page: once the customer picks a colour, show THAT colour's own image; a colour without an image keeps the main image */
+function viewFrames(){return colShown&&sel&&sel.images&&sel.images[0]?[sel.images[0]]:mainFrames(cur)}
 
 /* ---------- apply settings ---------- */
 function applySettings(){
@@ -702,7 +702,7 @@ function drawGrid(){
   if(state.sort==="lo")list.sort((a,b)=>(eff(a)??1e12)-(eff(b)??1e12));
   if(state.sort==="hi")list.sort((a,b)=>(eff(b)??-1)-(eff(a)??-1));
   $("#grid").innerHTML=list.length?list.map((p,i)=>{
-    const c=p.colours[0],f=frames(c),ok=p.colours.some(x=>x.inStock);
+    const c=p.colours[0],f=mainFrames(p),ok=p.colours.some(x=>x.inStock);
     return `<button class="pc rv" style="transition-delay:${(i%4)*80}ms" data-id="${p.id}">
       <div class="img">${p.featured?`<span class="tag">${T("featured")}</span>`:''}${!ok?`<span class="tag">${T("soldOut")}</span>`:''}${off(p)?`<span class="tag sl">${off(p)}</span>`:''}
         <div class="a">${frameHTML(f[0],0,c.hex)}</div>${f[1]?`<div class="b">${frameHTML(f[1],1,c.hex)}</div>`:''}
@@ -726,21 +726,19 @@ $("#menu").onclick=()=>$("#nav").classList.toggle("open");
 $$("#nav a").forEach(a=>a.onclick=()=>$("#nav").classList.remove("open"));
 
 /* ---------- product page: gallery + 360° drag viewer + video ---------- */
-let cur=null,sel=null,idx=0,qty=1,mode="photos",pfirst=false,selSize="",sizeNeed=false,colPick=true,colNeed=false,selAge="",ageNeed=false,colShown=false;
-/* photos on the product page: the main image by default; after the customer clicks a colour that has its own photo,
-   that photo is shown first (the main image stays as the second thumbnail) */
-function pf(){const m=frames(sel);if(colShown&&sel.image)return m[0]&&m[0]!==sel.image?[sel.image,m[0]]:[sel.image];return m}
+let cur=null,sel=null,idx=0,qty=1,mode="photos",pfirst=false,selSize="",sizeNeed=false,colPick=true,colNeed=false,colShown=false,selAge="",ageNeed=false;
 /* total for the chosen quantity (product page) */
 const ptotHTML=()=>{const e=eff(cur);return e==null?"":`${esc(T("total"))}:<b>${money(e*qty)}</b>${qty>1?`<small>${qty} × ${money(e)}</small>`:""}`};
 function openProduct(id){
   cur=PRODUCTS.find(p=>p.id===id); sel=cur.colours.find(c=>c.inStock)||cur.colours[0]; idx=0;qty=1;mode="photos";pfirst=true;selSize="";sizeNeed=false;
-  selAge=cur.ages.length===1?cur.ages[0]:"";ageNeed=false;colShown=false;   // one age group is chosen automatically
   colPick=cur.colours.length<2;colNeed=false;   // several colours: the customer must pick one; a single colour is chosen automatically
+  colShown=false;selAge="";ageNeed=false;       // main image first; the colour image appears when the customer picks a colour
+  cur.colours.forEach(c=>{if(c.images[0]){const im=new Image();im.src=c.images[0]}});   // preload so switching colours is instant
   renderProduct(); $("#pdp").classList.add("open"); $("#pdp").setAttribute("aria-hidden","false"); document.body.style.overflow="hidden"; $("#pdp").scrollTop=0;
 }
 function closeProduct(){$("#pdp").classList.remove("open");$("#pdp").setAttribute("aria-hidden","true");document.body.style.overflow="";stopAuto()}
 function renderProduct(){
-  const p=cur,f=pf(),ok=colPick?sel.inStock:p.colours.some(c=>c.inStock),on=c=>colPick&&c===sel;
+  const p=cur,f=viewFrames(),ok=colPick?sel.inStock:p.colours.some(c=>c.inStock),on=c=>colPick&&c===sel;
   $("#pbody").innerHTML=`
   <div class="gal">
     <div class="thumbs">${f.length>1?f.map((im,i)=>`<button data-th="${i}" class="${i===idx&&mode==='photos'?'on':''}" aria-label="Photo ${i+1}">${frameHTML(im,i,sel.hex)}</button>`).join(""):""}
@@ -765,10 +763,10 @@ function renderProduct(){
     ${p.sizes&&p.sizes.length?`<div class="szbox${sizeNeed&&!selSize?" need":""}" id="szbox"><div class="lbl">${T("sizeSelect")}<span id="szname">${selSize?sizeName(selSize):""}</span></div>
     <div class="szg" role="radiogroup" aria-label="${esc(T("sizeSelect"))}">${p.sizes.map(z=>`<button type="button" role="radio" aria-checked="${z===selSize}" data-size="${z}" class="${z===selSize?"on":""}" title="${esc(sizeName(z))}">${z}</button>`).join("")}</div>
     <div class="szerr" role="alert">${esc(T("sizeRequired"))}</div></div>`:""}
-    ${p.ages.length===1?`<div class="szbox" id="agebox"><div class="lbl">${esc(ageLbl())}<span>${esc(p.ages[0])}</span></div></div>`:
-      p.ages.length>1?`<div class="szbox${ageNeed&&!selAge?" need":""}" id="agebox"><div class="lbl">${esc(ageSel())}<span id="agename">${esc(selAge)}</span></div>
-    <div class="szg" role="radiogroup" aria-label="${esc(ageSel())}">${p.ages.map((a,n)=>`<button type="button" role="radio" aria-checked="${a===selAge}" data-age="${n}" class="${a===selAge?"on":""}">${esc(a)}</button>`).join("")}</div>
-    <div class="szerr" role="alert">${esc(ageReq())}</div></div>`:""}
+    ${p.ages.length===1?`<div class="szbox" id="agebox"><div class="lbl">${T("ageSelect")}<span>${esc(p.ages[0])}</span></div></div>`:
+      p.ages.length>1?`<div class="szbox${ageNeed&&!selAge?" need":""}" id="agebox"><div class="lbl">${T("ageSelect")}<span id="agename">${esc(selAge)}</span></div>
+    <div class="szg" role="radiogroup" aria-label="${esc(T("ageSelect"))}">${p.ages.map((a,i)=>`<button type="button" role="radio" aria-checked="${a===selAge}" data-age="${i}" class="${a===selAge?"on":""}">${esc(a)}</button>`).join("")}</div>
+    <div class="szerr" role="alert">${esc(T("ageRequired"))}</div></div>`:""}
     <div class="qrow"><div class="qty"><button id="qm" aria-label="Less"${qty<=1?" disabled":""}>−</button><output id="qv">${qty}</output><button id="qp" aria-label="More"${qty>=10?" disabled":""}>+</button></div><div class="ptot" id="ptot" aria-live="polite">${ptotHTML()}</div></div>
     <div class="acts">
       <button class="btn" id="add" ${ok?"":"disabled style='opacity:.4;pointer-events:none'"}><span>${T("addToCart")}</span></button>
@@ -776,7 +774,7 @@ function renderProduct(){
     </div>
     <div class="spec">
       <details open><summary>${T("deliveryTitle")}</summary><p>${esc(CFG.delivery.info)}</p></details>
-      ${(p.specs&&p.specs.length)||p.ages.length?`<details open><summary>${T("specsTitle")}</summary><table class="spt">${p.ages.length?`<tr><th>${esc(T2("ageGroupSpec","Age Group"))}</th><td>${p.ages.map(esc).join(", ")}</td></tr>`:""}${p.specs.map(s=>`<tr><th>${s.k}</th><td>${s.v}</td></tr>`).join("")}</table></details>`:""}
+      ${p.specs&&p.specs.length?`<details open><summary>${T("specsTitle")}</summary><table class="spt">${p.specs.map(s=>`<tr><th>${s.k}</th><td>${s.v}</td></tr>`).join("")}</table></details>`:""}
     </div>
   </div>`;
   $("#pbody").classList.toggle("first",pfirst);pfirst=false;
@@ -784,7 +782,7 @@ function renderProduct(){
   bindViewer();tick();
 }
 function show(i){
-  const f=pf().length; idx=((i%f)+f)%f;
+  const f=viewFrames().length; idx=((i%f)+f)%f;
   $$("#view .layer").forEach((l,k)=>l.style.opacity=k===idx?1:0);
   const c=$("#cnt2"); if(c)c.textContent=`${idx+1} / ${f}`;
   $$(".thumbs button").forEach((b,k)=>b.classList.toggle("on",mode==="photos"&&k===idx));
@@ -801,10 +799,6 @@ $("#pbody").addEventListener("click",e=>{
   const th=e.target.closest("[data-th]"),col=e.target.closest("[data-col]");
   if(th){stopAuto(); if(th.dataset.th==="v"){mode="video";renderProduct()}else{if(mode!=="photos"){mode="photos";idx=+th.dataset.th;renderProduct()}else show(+th.dataset.th)}}
   if(col){sel=cur.colours.find(c=>c.name===col.dataset.col);colPick=true;colNeed=false;colShown=true;idx=0;mode="photos";stopAuto();renderProduct()}
-  const ag=e.target.closest("[data-age]");
-  if(ag){selAge=cur.ages[+ag.dataset.age]||"";ageNeed=false;
-    $$("#agebox .szg button").forEach(b=>{const on=b===ag;b.classList.toggle("on",on);b.setAttribute("aria-checked",on)});
-    $("#agename").textContent=selAge;$("#agebox").classList.remove("need")}
   if(e.target.id==="qm"||e.target.id==="qp"){   // quantity is always a whole number from 1 to 10
     qty=Math.max(1,Math.min(10,qty+(e.target.id==="qp"?1:-1)));
     $("#qv").textContent=qty;$("#qm").disabled=qty<=1;$("#qp").disabled=qty>=10;$("#ptot").innerHTML=ptotHTML()}
@@ -812,12 +806,13 @@ $("#pbody").addEventListener("click",e=>{
   if(sz){selSize=sz.dataset.size;sizeNeed=false;
     $$("#pbody .szg button").forEach(b=>{const on=b.dataset.size===selSize;b.classList.toggle("on",on);b.setAttribute("aria-checked",on)});
     $("#szname").textContent=sizeName(selSize);$("#szbox").classList.remove("need")}
+  const ag=e.target.closest("[data-age]");
+  if(ag){selAge=cur.ages[+ag.dataset.age]||"";ageNeed=false;
+    $$("#agebox .szg button").forEach(b=>{const on=b.dataset.age===ag.dataset.age;b.classList.toggle("on",on);b.setAttribute("aria-checked",on)});
+    $("#agename").textContent=selAge;$("#agebox").classList.remove("need")}
   if(e.target.closest("#add")){if(addToCart())openCart()}
   if(e.target.closest("#buy")){if(addToCart(true)){closeProduct();openCart(true)}}
 });
-
-$("#pbody").addEventListener("mouseover",e=>{const b=e.target.closest(".sw [data-col]"),n=$("#cname");if(b&&n)n.textContent=b.getAttribute("aria-label")});
-$("#pbody").addEventListener("mouseout",e=>{const b=e.target.closest(".sw [data-col]"),n=$("#cname");if(b&&n&&!b.contains(e.relatedTarget))n.innerHTML=colPick?sel.name:""});
 
 /* ---------- cart + checkout (cart is browser-only; orders need the backend) ---------- */
 let cart=[]; try{cart=JSON.parse(localStorage.getItem("raas_cart")||"[]")}catch(e){}
@@ -829,16 +824,17 @@ function endBuyNow(){if(!HELD)return;cart=HELD;HELD=null;COUPON=null;save()}
 function addToCart(buyNow){
   const needs=cur.sizes&&cur.sizes.length;
   /* clothing with sizes cannot be added without a size; a product with several colours needs a colour */
-  const miss=[];if(!colPick){colNeed=true;miss.push($("#colbox"))}if(needs&&!selSize){sizeNeed=true;miss.push($("#szbox"))}if(cur.ages.length>1&&!selAge){ageNeed=true;miss.push($("#agebox"))}
+  const ages=cur.ages||[],ageMust=ages.length>1;
+  const miss=[];if(!colPick){colNeed=true;miss.push($("#colbox"))}if(needs&&!selSize){sizeNeed=true;miss.push($("#szbox"))}if(ageMust&&!selAge){ageNeed=true;miss.push($("#agebox"))}
   if(miss.length){
     miss.forEach(b=>{if(b){b.classList.remove("need");void b.offsetWidth;b.classList.add("need")}});
     miss[0]&&miss[0].scrollIntoView({block:"center",behavior:"smooth"});
     return false}
   qty=Math.max(1,Math.min(10,parseInt(qty)||1));
-  const size=needs?selSize:"",age=cur.ages.length?selAge:"",k=cur.id+"|"+sel.name+(size?"|"+size:"")+(age?"|a:"+age:"");
+  const size=needs?selSize:"",age=ageMust?selAge:(ages[0]||""),k=lineKey({id:cur.id,colour:sel.name,size,age});
   if(buyNow){endBuyNow();HELD=cart;cart=[];COUPON=null}else endBuyNow();
   const l=cart.find(x=>x.k===k);
-  l?l.qty=Math.min(10,l.qty+qty):cart.push({k,id:cur.id,cid:sel.id,name:cur.name,colour:sel.name,size,age,hex:sel.hex,img:sel.image||frames(sel)[0],price:eff(cur),qty});
+  l?l.qty=Math.min(10,l.qty+qty):cart.push({k,id:cur.id,cid:sel.id,name:cur.name,colour:sel.name,size,age,hex:sel.hex,img:sel.images[0]||mainFrames(cur)[0],price:eff(cur),qty});
   save();drawCart();const b=$("#cnt");b.classList.remove("pop");void b.offsetWidth;b.classList.add("pop");return true;
 }
 function totals(){
@@ -848,13 +844,14 @@ function totals(){
 }
 /* ---------- discount code: checked and priced on the server (apply_coupon); the browser never decides the discount ---------- */
 let COUPON=null;   // {code, q: server quote {subtotal, discount, delivery, total, type, value, ...}, sig}
-const cartSig=()=>cart.map(i=>i.cid+"x"+i.qty+"x"+(i.size||"")).join(",");
+const cartSig=()=>cart.map(i=>i.cid+"x"+i.qty+"x"+(i.size||"")+"x"+(i.age||"")).join(",");
+/* one cart line per product + colour + size + age group (same format as before when there is no age group) */
+const lineKey=i=>i.id+"|"+i.colour+(i.size?"|"+i.size:"")+(i.age?"|a:"+i.age:"");
 /* a cart line that still needs a size (product has sizes but the line has none / one the admin has since removed) */
 const prodOf=i=>PRODUCTS.find(p=>p.id===i.id);
-const ageBad=i=>{const p=prodOf(i);return !!(p&&p.ages.length>1&&!p.ages.includes(i.age))};
-const lineKey=i=>i.id+"|"+i.colour+(i.size?"|"+i.size:"")+(i.age?"|a:"+i.age:"");
-const szAge=(sz,a)=>[sz||"",a?cartAge()+": "+a:""].filter(Boolean).join(" / ");   // Google Sheets "size" column
 const sizeBad=i=>{const p=prodOf(i);return !!(p&&p.sizes&&p.sizes.length&&!p.sizes.includes(i.size))};
+/* a cart line that still needs an age group (product has 2+ age groups and the line has none / one since removed) */
+const ageBad=i=>{const p=prodOf(i);return !!(p&&p.ages&&p.ages.length>1&&!p.ages.includes(i.age))};
 const pkr=n=>"PKR "+Number(n||0).toLocaleString("en-PK");
 function couponMsg(m,ok){const el=$("#cpmsg");if(!el)return;el.textContent=m||"";el.className="cpmsg"+(m?(ok?" ok":" err"):"");const i=$("#cpin");if(i)i.classList.toggle("bad",!!m&&!ok)}
 function friendlyErr(e){const m=e&&e.message||"";return /fetch|network|timeout|failed/i.test(m)&&!/discount|code|item|stock|cart/i.test(m)?T("couponNetErr"):m}
@@ -903,10 +900,10 @@ async function applyCoupon(code,quiet){
 const removeCoupon=()=>{COUPON=null;drawCoupon();drawTotals();const i=$("#cpin");if(i)i.focus()};
 let coMode=false;
 function drawCart(checkout){coMode=!!checkout;
-  cart.forEach(i=>{const p=prodOf(i);if(p){i.price=eff(p);if(p.ages.length===1)i.age=p.ages[0];else if(!p.ages.length)delete i.age}i.qty=Math.max(1,Math.min(10,parseInt(i.qty)||1))});   // always today's price, 1-10 pieces
+  cart.forEach(i=>{const p=prodOf(i);if(p)i.price=eff(p);i.qty=Math.max(1,Math.min(10,parseInt(i.qty)||1))});   // always today's price, 1-10 pieces
   $("#cnt").textContent=cart.reduce((s,i)=>s+i.qty,0);
   $("#cbody").innerHTML=cart.length?cart.map((i,n)=>`<div class="ci"><div class="t">${frameHTML(i.img,0,i.hex)}</div>
-    <div><b style="font-weight:500">${i.name}</b><small>${T("cartColour")}: ${i.colour}</small>${i.size&&!sizeBad(i)?`<small>${T("cartSize")}: <b style="font-weight:600">${sizeName(i.size)}</b></small>`:sizeBad(i)?`<select class="szpick" data-szfix="${n}" aria-label="${esc(T("sizeSelect"))}"><option value="">${esc(T("sizeChoose"))}</option>${prodOf(i).sizes.map(z=>`<option value="${z}">${sizeName(z)}</option>`).join("")}</select>`:""}${i.age&&!ageBad(i)?`<small>${esc(cartAge())}: <b style="font-weight:600">${esc(i.age)}</b></small>`:ageBad(i)?`<select class="szpick" data-agefix="${n}" aria-label="${esc(ageSel())}"><option value="">${esc(ageSel())}</option>${prodOf(i).ages.map((a,x)=>`<option value="${x}">${esc(a)}</option>`).join("")}</select>`:""}<div class="qtyc"><button type="button" data-dec="${n}" aria-label="Less"${i.qty<=1?" disabled":""}>&minus;</button><output>${i.qty}</output><button type="button" data-inc="${n}" aria-label="More"${i.qty>=10?" disabled":""}>+</button></div><button class="rm" data-rm="${n}">${T("remove")}</button></div>
+    <div><b style="font-weight:500">${i.name}</b><small>${T("cartColour")}: ${i.colour}</small>${i.size&&!sizeBad(i)?`<small>${T("cartSize")}: <b style="font-weight:600">${sizeName(i.size)}</b></small>`:sizeBad(i)?`<select class="szpick" data-szfix="${n}" aria-label="${esc(T("sizeSelect"))}"><option value="">${esc(T("sizeChoose"))}</option>${prodOf(i).sizes.map(z=>`<option value="${z}">${sizeName(z)}</option>`).join("")}</select>`:""}${i.age&&!ageBad(i)?`<small>${T("cartAge")}: <b style="font-weight:600">${esc(i.age)}</b></small>`:ageBad(i)?`<select class="szpick" data-agefix="${n}" aria-label="${esc(T("ageSelect"))}"><option value="">${esc(T("ageChoose"))}</option>${prodOf(i).ages.map((a,k)=>`<option value="${k}">${esc(a)}</option>`).join("")}</select>`:""}<div class="qtyc"><button type="button" data-dec="${n}" aria-label="Less"${i.qty<=1?" disabled":""}>&minus;</button><output>${i.qty}</output><button type="button" data-inc="${n}" aria-label="More"${i.qty>=10?" disabled":""}>+</button></div><button class="rm" data-rm="${n}">${T("remove")}</button></div>
     <div class="lt">${i.price==null?money(null):money(i.price*i.qty)}${i.price!=null&&i.qty>1?`<small>${i.qty} × ${money(i.price)}</small>`:""}</div></div>`).join(""):'<p class="empty">${T("emptyCart")}</p>';
   if(!cart.length)COUPON=null;
   $("#cfoot").innerHTML=cart.length?`${checkout?'<div class="cpn" id="cpn"></div>':""}<div id="ctot"></div>
@@ -918,12 +915,9 @@ function drawCart(checkout){coMode=!!checkout;
 $("#cfoot").addEventListener("click",e=>{if(e.target.closest("#cpapply"))applyCoupon($("#cpin").value);if(e.target.closest("#cprm"))removeCoupon()});
 $("#cfoot").addEventListener("keydown",e=>{if(e.target.id==="cpin"&&e.key==="Enter"){e.preventDefault();applyCoupon(e.target.value)}});
 $("#cfoot").addEventListener("input",e=>{if(e.target.id==="cpin"&&$("#cpmsg").classList.contains("err"))couponMsg("")});
-$("#cbody").addEventListener("change",e=>{const f=e.target.closest("[data-szfix]");if(!f||!f.value)return;
-  const i=cart[+f.dataset.szfix];if(!i)return;i.size=f.value;i.k=lineKey(i);
-  const dup=cart.find(x=>x!==i&&x.k===i.k);if(dup){dup.qty=Math.min(10,dup.qty+i.qty);cart.splice(cart.indexOf(i),1)}
-  save();drawCart(coMode&&cart.length>0)});
-$("#cbody").addEventListener("change",e=>{const f=e.target.closest("[data-agefix]");if(!f||f.value==="")return;
-  const i=cart[+f.dataset.agefix],p=i&&prodOf(i);if(!p)return;i.age=p.ages[+f.value]||"";i.k=lineKey(i);
+$("#cbody").addEventListener("change",e=>{const f=e.target.closest("[data-szfix],[data-agefix]");if(!f||!f.value)return;
+  const i=cart[+(f.dataset.szfix??f.dataset.agefix)];if(!i)return;
+  if(f.dataset.agefix!=null)i.age=(prodOf(i)||{ages:[]}).ages[+f.value]||"";else i.size=f.value;i.k=lineKey(i);
   const dup=cart.find(x=>x!==i&&x.k===i.k);if(dup){dup.qty=Math.min(10,dup.qty+i.qty);cart.splice(cart.indexOf(i),1)}
   save();drawCart(coMode&&cart.length>0)});
 $("#cbody").addEventListener("click",e=>{
@@ -950,16 +944,17 @@ function sendToSheet(o){
 /* one Sheets row per product line. Prices are the ones the server charged (place_order), never the browser's:
    original_price / discounted_price are PER UNIT; line_total, coupon_discount and final_price are for the whole line (x quantity);
    total is the whole order (all lines - coupon + delivery). */
+const szAge=(s,a)=>[s||"",a?"Age: "+a:""].filter(Boolean).join(" / ");
 function sheetOrder(data,f,lines){
   const srv=Array.isArray(data.items)&&data.items.length?data.items:null;
   let items;
-  if(srv)items=srv.map(l=>({product:l.name,colour:l.colour||"",size:szAge(l.size,l.age),age:l.age||"",quantity:+l.qty,
+  if(srv)items=srv.map(l=>({product:l.name,colour:l.colour||"",size:szAge(l.size,l.age),quantity:+l.qty,
       original_price:+(l.original??l.unit),discounted_price:+l.unit,price:+l.unit,line_total:+(l.line_total??l.unit*l.qty),
       coupon_discount:+(l.coupon_discount||0),final_price:+(l.final??l.unit*l.qty)}));
   else{   // database not updated yet: same fields from the cart, coupon spread over the lines by value
     const sub=lines.reduce((a,i)=>a+(i.price||0)*i.qty,0),d=+data.discount||0;let left=d;
     items=lines.map((i,n)=>{const p=prodOf(i),lt=(i.price||0)*i.qty,sh=n===lines.length-1?left:Math.min(left,sub?Math.round(d*lt/sub):0);left-=sh;
-      return {product:i.name,colour:i.colour||"",size:szAge(i.size,i.age),age:i.age||"",quantity:i.qty,original_price:p&&p.price!=null?p.price:i.price,discounted_price:i.price,price:i.price,
+      return {product:i.name,colour:i.colour||"",size:szAge(i.size,i.age),quantity:i.qty,original_price:p&&p.price!=null?p.price:i.price,discounted_price:i.price,price:i.price,
         line_total:lt,coupon_discount:sh,final_price:lt-sh}});
   }
   return {order_id:"#"+data.number,date:data.created_at||new Date().toISOString(),name:f.get("name"),phone:f.get("phone"),
@@ -971,7 +966,7 @@ $("#cfoot").addEventListener("submit",async e=>{e.preventDefault();
   if(!sb){note.textContent=T("noBackend");return}
   if(cart.some(i=>!i.cid)){note.textContent="Some items cannot be ordered right now.";return}
   const nosz=cart.find(sizeBad);if(nosz){note.textContent=T("sizeRequired")+" ("+nosz.name+")";return}
-  const noage=cart.find(ageBad);if(noage){note.innerHTML=esc(ageReq())+" ("+noage.name+")";return}
+  const noage=cart.find(ageBad);if(noage){note.textContent=T("ageRequired")+" ("+noage.name+")";return}
   /* a code typed but not applied yet: check it first so the customer sees the new total before ordering */
   const typed=$("#cpin")?$("#cpin").value.trim():"";
   if(!COUPON&&typed){note.textContent="";if(await applyCoupon(typed))note.textContent=T("couponCheckTotal");return}

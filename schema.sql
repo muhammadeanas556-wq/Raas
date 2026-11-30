@@ -24,11 +24,11 @@ create table if not exists products(
   video_url text, specs jsonb default '[]', sort int default 0, created_at timestamptz default now(),
   image text, sku text, sale_price numeric check (sale_price is null or sale_price>=0),
   sizes text[] not null default '{}' constraint products_sizes_chk check (sizes <@ array['XS','S','M','L','XL','XXL','XXXL']::text[]),
-  age_groups text[] not null default '{}' constraint products_age_groups_chk check (cardinality(age_groups)<=30));
+  age_groups text[] not null default '{}' constraint products_age_groups_chk check (coalesce(array_length(age_groups,1),0)<=20 and array_position(age_groups,'') is null));
 create table if not exists product_colours(
   id uuid primary key default gen_random_uuid(), product_id uuid not null references products(id) on delete cascade,
   name text not null, hex text default '#141414' constraint product_colours_hex_chk check (hex ~* '^#([0-9a-f]{3}|[0-9a-f]{6})$'), stock int not null default 0 check (stock>=0),
-  images text[] default '{}', sort int default 0, image text);
+  images text[] default '{}', sort int default 0);
 create table if not exists coupons(
   id uuid primary key default gen_random_uuid(), code text unique not null, type text not null check (type in ('percent','fixed')),
   value numeric not null check (value>0), starts_at timestamptz, ends_at timestamptz, max_uses int, used int not null default 0, active boolean default true,
@@ -177,7 +177,7 @@ create or replace function raas_coupon_line_ok(cp coupons, pid uuid) returns boo
 create or replace function place_order(payload jsonb) returns jsonb language plpgsql security definer set search_path=public as $$
 declare it jsonb; col record; prod products; unit numeric; sub numeric:=0; orig_sub numeric:=0; lines jsonb:='[]'; out_lines jsonb:='[]'; q int; cfg jsonb;
   sale_pct numeric:=0; chg numeric:=0; free numeric; ship numeric; cp coupons; ev jsonb; disc numeric:=0; ccode text;
-  oid uuid; num bigint; tot numeric; sz text; qtxt text; l jsonb; elig numeric; left_d numeric; share numeric; last_ok int:=0; i int:=0; lt numeric; ag text; nag int;
+  oid uuid; num bigint; tot numeric; sz text; qtxt text; l jsonb; elig numeric; left_d numeric; share numeric; last_ok int:=0; i int:=0; lt numeric; ag text;
 begin
   if length(trim(coalesce(payload->>'name','')))<2 or length(trim(coalesce(payload->>'phone','')))<10
      or length(trim(coalesce(payload->>'address','')))<5 or length(trim(coalesce(payload->>'city','')))<2 then
@@ -207,20 +207,19 @@ begin
       if sz is null then raise exception 'Please select your size for %', prod.name; end if;
       if not (sz = any(prod.sizes)) then raise exception 'Size % is not available for %', sz, prod.name; end if;
     else sz:=null; end if;
-    -- age group (kids clothing): one age is taken automatically; with several the customer must choose one of THIS product's ages
+    -- kids' age group: one group = saved automatically; two or more = the customer must choose one of THAT product's groups
     ag:=nullif(trim(coalesce(it->>'age','')),'');
-    nag:=coalesce(cardinality(prod.age_groups),0);
-    if nag=1 then ag:=prod.age_groups[1];
-    elsif nag>1 then
+    if coalesce(array_length(prod.age_groups,1),0)>1 then
       if ag is null then raise exception 'Please select the age group for %', prod.name; end if;
       if not (ag = any(prod.age_groups)) then raise exception 'Age group % is not available for %', ag, prod.name; end if;
+    elsif coalesce(array_length(prod.age_groups,1),0)=1 then ag:=prod.age_groups[1];
     else ag:=null; end if;
     unit:=raas_unit_price(prod,sale_pct);
     update product_colours set stock=stock-q where id=col.id;
     sub:=sub+unit*q;
     orig_sub:=orig_sub+prod.price*q;
     lines:=lines||jsonb_build_object('product_id',prod.id,'colour_id',col.id,'name',prod.name,'colour',col.name,'size',sz,'age',ag,'qty',q,
-      'original',prod.price,'unit',unit,'line_total',unit*q,'image',coalesce(nullif(col.image,''),prod.image,col.images[1]));
+      'original',prod.price,'unit',unit,'line_total',unit*q,'image',coalesce(nullif(col.images[1],''),prod.image));
   end loop;
   if coalesce(trim(payload->>'coupon'),'')<>'' then
     select * into cp from coupons where upper(code)=upper(trim(payload->>'coupon')) for update;

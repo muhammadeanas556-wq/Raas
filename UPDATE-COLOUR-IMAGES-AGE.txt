@@ -1,0 +1,41 @@
+RAAS UPDATE: INDIVIDUAL IMAGE FOR EVERY COLOUR + KIDS' AGE GROUP / KIDS SIZE
+
+WHY THE PREVIOUS UPDATE DID NOT WORK
+ - The database already had a place for colour photos (product_colours.images), but admin/index.html
+   emptied it every time a product was opened and saved "images: []" on every save.
+ - The storefront (index.html) replaced every colour's photo with the main product image.
+ - The Kids' Age Group field did not exist anywhere (no admin field, no database column).
+
+1. DATABASE (Supabase > SQL Editor > New query): paste and run  supabase/migration-colour-images-age.sql
+   (once; safe to repeat; run it after migration-order-prices.sql). Nothing is deleted.
+   - adds products.age_groups (optional; empty = not a kids' product)
+   - place_order also saves the chosen age group with every order line, and each line's image is now
+     the chosen colour's photo (main image if that colour has none)
+   Note: if you ever run an older migration again, run this one again afterwards.
+
+2. Replace these files in your repo (same folders):
+     index.html                              storefront: colour image switching, Age Group, cart, order
+     admin/index.html                        admin: image upload per colour, Age Group field, order details + CSV
+     shared/config.js                        4 new editable texts (Admin > Website > All website texts)
+     supabase/schema.sql                     fresh installs only (already includes everything above)
+     supabase/migration-colour-images-age.sql   NEW
+   Do NOT touch: shared/supabase-config.js, shared/raas-extras.js, google-sheets/Code.gs.
+
+3. Hard refresh (Ctrl+F5) the website and the admin.
+
+ADMIN (Products > Add / Edit product)
+ - Every colour row: Colour name | colour image (Upload / Change, preview, ✕ to remove) | HEX | Stock | Remove.
+ - Up to 10 colours per product. The image is saved on THAT colour, not on the main product.
+ - "Age Group / Kids Size": tick "This is a kids' product", then tick age groups
+   (Newborn / Zero Size, 0–3 Months … 8 Years) or type a custom value and press Add.
+     one age group ticked   = shown on the product page as information
+     two or more ticked     = the customer must choose one; the choice is saved with the cart and the order
+     not a kids' product    = nothing is shown
+ - Orders: the Size column also shows "Age: …". The CSV export has a new "Age Group" column.
+
+CUSTOMER
+ - Product page opens on the main product image. Picking a colour shows that colour's image and its name.
+   A colour without an image keeps the main image.
+ - Cart, checkout and the saved order keep the colour, size and age group.
+ - Google Sheets: the age group is added to the existing size column (e.g. "M / Age: 2 Years"),
+   so the Apps Script does not need to change.
