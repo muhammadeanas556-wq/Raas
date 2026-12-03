@@ -1,0 +1,49 @@
+RAAS UPDATE: DISCOUNT % LABELS, FREE DELIVERY, TRANSPARENT HOMEPAGE VIDEOS, BULK DISCOUNTS
+
+Do the steps in this order.
+
+1. DATABASE (only needed for Bulk discounts)
+   Supabase > SQL Editor > New query > paste ALL of  supabase/migration-bulk-discounts.sql  > Run.
+   Safe to run again. Nothing is deleted or changed in products, orders, coupons or campaigns.
+   It needs supabase/migration-kids-campaigns.sql to have been run before (it stops with a clear message if not).
+   - adds the table bulk_discounts
+   - adds the bulk discount step to the one server price rule (raas_best_price), used by product pages,
+     cart, checkout, coupons and order records
+   Without this step everything else still works; Admin > Products then shows a note instead of the Bulk discount tool.
+
+2. WEBSITE: replace these files in your repo (same folders), then deploy:
+     index.html                                REPLACE  storefront
+     admin/index.html                          REPLACE  admin
+     shared/config.js                          REPLACE  2 new texts: "FREE DELIVERY", "Free delivery on this order"
+     shared/raas-extras.js                     REPLACE  transparent video rendering
+     supabase/migration-bulk-discounts.sql     NEW
+   Do NOT touch: shared/supabase-config.js, google-sheets/Code.gs, the other .sql files.
+
+3. Hard refresh (Ctrl+F5) the website and the admin.
+
+WHAT CHANGED
+ - Product cards and product pages: final price, original price crossed out, and the discount as -30%,
+   always worked out from the real prices. No label and no crossed-out price when there is no discount.
+ - Free delivery: "FREE DELIVERY" on product cards and product pages, and "Free delivery on this order" in the
+   cart / checkout. It only shows when delivery really is free under Admin > Website > Delivery (charge 0, or the
+   "free above" amount is reached). Delivery charges and calculations are unchanged.
+ - Homepage videos: the black box behind the hero video and the "extra motion graphics" videos is gone.
+   Real transparent videos (WebM VP9 with alpha) are shown as they are. Videos exported with a solid background
+   (MP4, or WebM on iPhone/Safari) have that background removed. Fixed: a slow-loading video was locked into a
+   mode that showed its black background with a soft edge after 7 seconds; extra motion graphics videos never
+   had their background removed; devices without WebGL showed the black box.
+ - Admin > Products:
+   * Bulk discounts: "+ Apply bulk discount" - percentage, all products or selected categories, and what happens
+     to products that already have their own discount (keep their own = default / lower price wins / stack on top).
+     Live preview of every product's new price before saving. On/off switch and Remove per bulk discount:
+     prices go back automatically because nothing is written into the products.
+   * Each product row has an "own discount %" box: type a % and leave the box to save, 0 or empty removes it.
+     Only that product changes. Edit still has the full discount options (fixed amount, start/end dates).
+ - Coupons, campaigns, checkout, orders and everything else work exactly as before. Coupons still apply after
+   the sale price.
+
+RECOMMENDED VIDEO EXPORT for transparent motion graphics
+   WebM, VP9 codec, "with alpha" (After Effects / Media Encoder: WebM plug-in, or
+   ffmpeg -i in.mov -c:v libvpx-vp9 -pix_fmt yuva420p -b:v 2M out.webm).
+   iPhone / Safari: optionally upload an HEVC-with-alpha .mov copy in Admin > Hero Display.
+   Without it the website removes the background on those devices automatically.
