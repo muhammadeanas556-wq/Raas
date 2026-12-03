@@ -164,22 +164,13 @@ mvHTML=function(v){
   return `<div class="fl"><div class="wv ${hevc?"native":""}" data-mode="${hevc?"none":esc(w.bgMode||"auto")}" data-tol="${+w.tolerance||18}" data-auto="${auto?1:0}">`+
     `<video src="${esc(src)}" crossorigin="anonymous" data-cors="1" muted playsinline preload="auto" ${loop?"loop":""} ${auto?"autoplay":""} disablepictureinpicture disableremoteplayback data-rate="${rate}"></video><canvas aria-hidden="true"></canvas></div></div>`;
 };
-/* 1a) hero "extra motion graphics" (floating layers): a video layer gets the same transparent rendering as the hero
-   video (real alpha is kept as it is; a solid background baked into the file is removed). Images / GIFs are unchanged. */
-const _mediaEl=mediaEl;
-mediaEl=function(u,extra=""){
-  if(!isVideo(u))return _mediaEl(u,extra);
-  const auto=!RM.matches;
-  return `<div class="wv lay" data-mode="auto" data-tol="18" data-auto="${auto?1:0}"><video src="${esc(u)}" crossorigin="anonymous" data-cors="1" muted loop playsinline preload="auto" ${auto?"autoplay":""} disablepictureinpicture disableremoteplayback ${extra}></video><canvas aria-hidden="true"></canvas></div>`;
-};
 document.addEventListener("loadedmetadata",e=>{const v=e.target;if(v&&v.tagName==="VIDEO"&&v.dataset.rate)v.playbackRate=+v.dataset.rate},true);
 document.addEventListener("error",e=>{                                         // broken video file -> show the fallback image / built-in wallet
-  const v=e.target;if(!v||v.tagName!=="VIDEO"||!v.closest("#media,#hlayers"))return;
+  const v=e.target;if(!v||v.tagName!=="VIDEO"||!v.closest("#media"))return;
   if(v.dataset.cors==="1"){                                                     // storage without CORS headers: retry plainly (no pixel processing possible)
     v.dataset.cors="0";v.removeAttribute("crossorigin");const s=v.getAttribute("src");v.removeAttribute("src");v.load();v.setAttribute("src",s);v.load();
     const b=v.closest(".wv");if(b)b.dataset.nocors="1";return;
   }
-  if(!v.closest("#media"))return;
   const img=HERO_MEDIA.image||(SETTINGS.hero&&SETTINGS.hero.image),fl=v.closest(".fl");
   if(fl)fl.outerHTML=img?`<div class="fl"><img src="${esc(img)}" alt="" decoding="async"></div>`:mvHTML({kind:"products"});
 },true);
@@ -220,30 +211,24 @@ function initWallet(box){
   const tol=Math.min(.9,Math.max(.02,(+box.dataset.tol||18)/100)),soft=Math.max(.05,tol*.8);
   const set=st=>{box.classList.remove("native","key","plain");box.classList.add(st);box.classList.add("ok")};
   if(mode==="none"){set("native");decided=true}
-  /* The decision waits for the first real frame, however long the video takes to load. (Before, a slow video was
-     locked into "plain" after 7 seconds, which showed the video's own black background as a box.) Until then the
-     box stays invisible, so no black rectangle can ever flash up. */
+  const failsafe=setTimeout(()=>{if(!decided){decided=true;set("plain")}},7000);
   function decide(){
     if(decided||v.readyState<2)return;
-    if(box.dataset.nocors==="1"){decided=true;set(mode==="none"?"native":"plain");
-      if(mode!=="none")console.warn("RAAS video: the video host does not allow reading the frames (CORS), so its background cannot be removed. Upload the video in the admin (Supabase storage) or use a WebM with transparency.");return}
+    if(box.dataset.nocors==="1"){decided=true;set(mode==="none"?"native":"plain");return}
     let r;try{const c=document.createElement("canvas");c.width=c.height=96;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(v,0,0,96,96);r=edgeStats(x.getImageData(0,0,96,96).data,96,96)}
     catch(e){r={kind:"blocked"}}
-    decided=true;
+    decided=true;clearTimeout(failsafe);
     if(r.kind==="alpha"&&mode!=="key"){set("native");return}
     if(r.kind==="blocked"||!r.key){set("plain");return}
     if(r.kind==="scene"&&mode!=="key"){set("plain");return}
     key=r.key;startKey();
   }
-  let cpu=null,cT=0,cS=0,cD=0;
   function startKey(){
     try{G=makeGL(cv)}catch(e){console.warn("RAAS wallet: WebGL unavailable",e);G=null}
-    /* no WebGL (old phone, hardware acceleration switched off): the same background removal runs on a 2D canvas
-       at a lower resolution instead of falling back to the black box */
-    if(!G){try{cpu=cv.getContext("2d")}catch(e){cpu=null}if(!cpu){set("plain");return}}
-    const vw=v.videoWidth||720,vh=v.videoHeight||720,sc=Math.min(1,(cpu?560:1280)/Math.max(vw,vh));
-    cv.width=Math.round(vw*sc);cv.height=Math.round(vh*sc);if(G)G.gl.viewport(0,0,cv.width,cv.height);
-    fr=document.createElement("canvas");fr.width=cv.width;fr.height=cv.height;fctx=fr.getContext("2d",cpu?{willReadFrequently:true}:undefined);   // one frozen frame feeds BOTH the mask and the picture
+    if(!G){set("plain");return}
+    const vw=v.videoWidth||720,vh=v.videoHeight||720,sc=Math.min(1,1280/Math.max(vw,vh));
+    cv.width=Math.round(vw*sc);cv.height=Math.round(vh*sc);G.gl.viewport(0,0,cv.width,cv.height);
+    fr=document.createElement("canvas");fr.width=cv.width;fr.height=cv.height;fctx=fr.getContext("2d");   // one frozen frame feeds BOTH the mask and the picture
     const ms=Math.min(1,200/Math.max(vw,vh));mw=Math.max(16,Math.round(vw*ms));mh=Math.max(16,Math.round(vh*ms));
     sx=document.createElement("canvas");sx.width=mw;sx.height=mh;sctx=sx.getContext("2d",{willReadFrequently:true});
     mask=new Uint8Array(mw*mh);near=new Uint8Array(mw*mh);q=new Int32Array(mw*mh);
@@ -255,27 +240,10 @@ function initWallet(box){
     const pb=/#([0-9a-f]{6})/i.exec(getComputedStyle(document.documentElement).getPropertyValue("--bg")||""),pn=pb?parseInt(pb[1],16):0;
     const pageL=pb?(.2126*(pn>>16)+.7152*(pn>>8&255)+.0722*(pn&255))/255:0;
     dark=Math.max(key[0],key[1],key[2])<=48&&pageL<.25;
-    cT=dark?.03:tol;cS=dark?.06+tol*.2:soft;cD=dark?1:0;
-    if(dark)mask.fill(0);
-    if(G){
-      G.gl.uniform3f(G.uk,key[0]/255,key[1]/255,key[2]/255);
-      G.gl.uniform1f(G.ut,cT);G.gl.uniform1f(G.us,cS);G.gl.uniform1f(G.ud,cD);
-      if(dark){G.gl.activeTexture(G.gl.TEXTURE1);G.gl.bindTexture(G.gl.TEXTURE_2D,G.tm);G.gl.texImage2D(G.gl.TEXTURE_2D,0,G.gl.LUMINANCE,mw,mh,0,G.gl.LUMINANCE,G.gl.UNSIGNED_BYTE,mask)}
-    }
+    G.gl.uniform3f(G.uk,key[0]/255,key[1]/255,key[2]/255);
+    G.gl.uniform1f(G.ut,dark?.03:tol);G.gl.uniform1f(G.us,dark?.06+tol*.2:soft);G.gl.uniform1f(G.ud,dark?1:0);
+    if(dark){mask.fill(0);G.gl.activeTexture(G.gl.TEXTURE1);G.gl.bindTexture(G.gl.TEXTURE_2D,G.tm);G.gl.texImage2D(G.gl.TEXTURE_2D,0,G.gl.LUMINANCE,mw,mh,0,G.gl.LUMINANCE,G.gl.UNSIGNED_BYTE,mask)}
     set("key");draw();loop();
-  }
-  /* 2D-canvas version of the WebGL shader above (same formula), used only when WebGL is not available */
-  function drawCPU(){
-    const W=fr.width,H=fr.height,img=fctx.getImageData(0,0,W,H),d=img.data,k0=key[0]/255,k1=key[1]/255,k2=key[2]/255;
-    const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
-    for(let y=0,j=0;y<H;y++){const my=Math.min(mh-1,(y*mh/H)|0)*mw;
-      for(let x=0;x<W;x++,j+=4){
-        const r=d[j]/255,g=d[j+1]/255,b=d[j+2]/255,ca=ss(cT,cT+cS,Math.hypot(r-k0,g-k1,b-k2)),mm=mask[my+Math.min(mw-1,(x*mw/W)|0)]/255;
-        const band=cD?1:Math.min(1,mm*2),core=cD?0:ss(.75,.98,mm),a=(1-band*(1-ca))*(1-core);
-        if(a>.02){d[j]=Math.min(255,Math.max(0,(r-k0*(1-a))/a*255));d[j+1]=Math.min(255,Math.max(0,(g-k1*(1-a))/a*255));d[j+2]=Math.min(255,Math.max(0,(b-k2*(1-a))/a*255))}
-        d[j+3]=a*255;
-      }}
-    cpu.putImageData(img,0,0);
   }
   function buildMask(){
     sctx.clearRect(0,0,mw,mh);sctx.drawImage(fr,0,0,mw,mh);const d=sctx.getImageData(0,0,mw,mh).data,lim=(tol+soft*.5)*255,n=mw*mh;
@@ -295,9 +263,8 @@ function initWallet(box){
     }
   }
   function draw(){
-    if(!(G||cpu)||v.readyState<2)return;
-    try{fctx.clearRect(0,0,fr.width,fr.height);fctx.drawImage(v,0,0,fr.width,fr.height);if(!dark)buildMask()}catch(e){console.warn("RAAS wallet",e);set("plain");G=null;cpu=null;return}
-    if(!G){drawCPU();return}
+    if(!G||v.readyState<2)return;
+    try{fctx.clearRect(0,0,fr.width,fr.height);fctx.drawImage(v,0,0,fr.width,fr.height);if(!dark)buildMask()}catch(e){console.warn("RAAS wallet",e);set("plain");G=null;return}
     const gl=G.gl;
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.tv);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fr);
     if(!dark){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.tm);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,mw,mh,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,mask)}
@@ -305,20 +272,17 @@ function initWallet(box){
   }
   let last=-1;
   function loop(){
-    if(!box.isConnected||!(G||cpu))return;
+    if(!box.isConnected||!G)return;
     if(v.requestVideoFrameCallback){v.requestVideoFrameCallback(()=>{draw();loop()});return}
     requestAnimationFrame(()=>{if(v.currentTime!==last){last=v.currentTime;draw()}loop()});
   }
-  ["loadeddata","canplay","playing","timeupdate"].forEach(ev=>v.addEventListener(ev,()=>{if(!decided)decide()}));
-  v.addEventListener("loadeddata",()=>{if(G||cpu)draw()});
-  v.addEventListener("seeked",()=>{if(G||cpu)draw()});
+  v.addEventListener("loadeddata",()=>{decide();if(G)draw()});
+  v.addEventListener("seeked",()=>{if(G)draw()});
   if(v.readyState>=2)decide();
   if(wantAuto){const kick=()=>{if(box.isConnected&&v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}};v.addEventListener("canplay",kick);kick()}
   box.addEventListener("click",()=>{if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}else if(!wantAuto)v.pause()});
 }
 new MutationObserver(()=>document.querySelectorAll("#media .wv").forEach(initWallet)).observe(document.getElementById("media"),{childList:true,subtree:true});
-const HLY=document.getElementById("hlayers");
-if(HLY)new MutationObserver(()=>HLY.querySelectorAll(".wv").forEach(initWallet)).observe(HLY,{childList:true,subtree:true});
 
 /* 2) wrap applyAll: derive brand-name sync before drawing, then apply extras after */
 const _applyAll=applyAll;
@@ -396,8 +360,7 @@ if(PREVIEW){
 
 /* if the page already finished its first draw before this file loaded, apply once now */
 if(document.body.classList.contains("ready")||document.querySelector("#hTitle .w")){try{applyExt();buildMedia()}catch(e){}}
-try{if(HLY&&HLY.querySelector(".hl > video"))applyLayers()}catch(e){}   // layers drawn before this file loaded: redraw them with the transparent renderer
-document.querySelectorAll("#media .wv,#hlayers .wv").forEach(initWallet);
+document.querySelectorAll("#media .wv").forEach(initWallet);
 
 /* ---------- SEO (storefront only): dynamic image alt text, product structured data, ?q= search link ---------- */
 (function seo(){
