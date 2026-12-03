@@ -328,11 +328,6 @@ select{padding:9px 34px 9px 14px;border:1px solid var(--line2);font:inherit;font
 .pc .pr .now.is-sale{color:var(--sale)}
 .pc .pr s{color:var(--muted);font-weight:400;font-size:.92em}
 .pc .pr .pct{font-size:11.5px;color:var(--sale);font-weight:500;letter-spacing:.04em}
-.fd{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--text);opacity:.78}
-.fd svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.fd.pfd{display:inline-flex;margin:2px 0 10px;padding:6px 11px;border:1px solid var(--line);border-radius:var(--radius);font-size:11px;opacity:1}
-.fd.cfd{margin:0 0 10px;padding:8px 10px;background:var(--bg2);border-radius:var(--radius);font-size:11px;opacity:1;text-transform:none;letter-spacing:.04em}
-.fdv{font-weight:600}
 .pc .bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
 .dots{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .dot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px var(--line2) inset,0 0 0 1px var(--bg) inset}
@@ -558,9 +553,7 @@ body:not(.ready) .hero *,body:not(.ready) .stage{animation-play-state:paused}
 .wv video,.wv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;border:0;outline:0;display:block}
 .wv canvas{opacity:0}
 .wv.key canvas{opacity:1}
-.wv.key video{opacity:.01;pointer-events:none;-webkit-clip-path:inset(0 calc(100% - 1px) calc(100% - 1px) 0);clip-path:inset(0 calc(100% - 1px) calc(100% - 1px) 0)}
-.wv video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
-.hl .wv{height:auto}.hl .wv video{position:relative;height:auto}
+.wv.key video{opacity:.01;pointer-events:none}
 .wv.plain video{-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%)}
 .vdots{position:absolute;left:0;right:0;bottom:-4%;display:flex;justify-content:center;gap:8px;z-index:3}
 .vdots button{font-size:10px;letter-spacing:.12em;color:var(--muted);padding:7px 13px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
@@ -820,7 +813,7 @@ section.banner{position:relative;height:var(--bh,60vh);min-height:240px;padding:
    products and categories from their tables, live sale campaigns from storefront_campaigns(). */
 const D=window.RAAS_DEFAULTS, sbc=window.RAAS_SUPABASE||{};
 const sb=(sbc.url&&sbc.anonKey&&window.supabase)?window.supabase.createClient(sbc.url,sbc.anonKey):null;
-let CFG=window.RAAS_merge(D,{}),HERO_MEDIA={},SETTINGS={},PRODUCTS=[],CATS=[],REVIEWS=[],POP=new Map(),BULK=[];
+let CFG=window.RAAS_merge(D,{}),HERO_MEDIA={},SETTINGS={},PRODUCTS=[],CATS=[],REVIEWS=[],POP=new Map();
 /* sale campaigns: only LIVE ones come from the server. SRV_OFFSET = server clock - this browser's clock */
 let CAMPS=[],SRV_OFFSET=0,CAMP_NEXT=null,CAMP_PREVIEW=null,campTimer=null,campLoadedAt=0;
 const T=k=>CFG.text[k]??D.text[k]??k;
@@ -853,19 +846,17 @@ const mapProduct=p=>{
 async function loadData(){
   if(!sb)return;
   try{
-    const [c,cats,pr,rv,pop,bk]=await Promise.all([
+    const [c,cats,pr,rv,pop]=await Promise.all([
       sb.from("site_config").select("data").eq("id","main").maybeSingle(),
       sb.from("categories").select("*").eq("active",true).order("sort"),
       sb.from("products").select("*, product_colours(*), categories(slug)").eq("active",true).order("sort"),
       sb.from("reviews").select("*, products(id,name)").eq("approved",true).order("sort").order("created_at",{ascending:false}).limit(12),
       sb.rpc("product_popularity"),
-      sb.from("bulk_discounts").select("id,percent,scope,category_ids,rule").eq("active",true),
       loadCampaigns(true)]);
     if(c.data&&c.data.data)CFG=window.RAAS_merge(D,c.data.data);
     CATS=cats.data||[]; const live=new Set(CATS.map(x=>x.slug)); PRODUCTS=(pr.data||[]).map(mapProduct).filter(p=>p.category&&live.has(p.category));
     REVIEWS=rv.error?[]:(rv.data||[]);
     POP=new Map((pop.error?[]:(pop.data||[])).map((id,i)=>[id,i]));
-    BULK=bk&&!bk.error&&Array.isArray(bk.data)?bk.data.filter(b=>+b.percent>0&&+b.percent<100):[];   // empty until migration-bulk-discounts.sql is run
   }catch(e){console.warn("RAAS: could not load store data",e)}
 }
 /* live campaigns + the server clock. Never trusts the visitor's clock: the page refreshes the campaigns
@@ -906,7 +897,7 @@ const star='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.6 5.3 
 const svgArrow=d=>`<svg class="ic" viewBox="0 0 24 24"><path d="${d?"M9 5l7 7-7 7":"M15 5l-7 7 7 7"}"/></svg>`;
 
 /* ---------- prices: ONE rule, identical to raas_best_price() on the server ----------
-   lowest of: the product's own discount, the old store-wide sale, every active bulk discount (see its rule), every LIVE campaign covering the product.
+   lowest of: the product's own discount, the old store-wide sale, every LIVE campaign covering the product.
    Discounts never add up. Equal price: the campaign (highest priority first) gets the label. */
 const pctPrice=(price,pct)=>Math.round(price*(100-pct)/100);
 function liveCamps(){const n=srvNow();return CAMP_PREVIEW?CAMPS:CAMPS.filter(c=>Date.parse(c.starts_at)<=n&&Date.parse(c.ends_at)>n)}
@@ -916,14 +907,8 @@ function deal(p){
   const n=srvNow(),d=p.discount,s=SETTINGS.sale;let own=p.price,end=null,src="regular";
   if(p.salePrice!=null)own=p.salePrice;
   else if(d&&(!d.startsAt||Date.parse(d.startsAt)<=n)&&(!d.endsAt||Date.parse(d.endsAt)>n)){own=d.type==="percent"?pctPrice(p.price,d.value):Math.max(0,p.price-d.value);end=d.endsAt||null}
-  let best=own,camp=null;if(own<p.price)src="product";else end=null;const ownEnd=end;
+  let best=own,camp=null;if(own<p.price)src="product";else end=null;
   if(s&&s.percent&&(!s.endsAt||Date.parse(s.endsAt)>n)){const cp=pctPrice(p.price,s.percent);if(cp<best){best=cp;src="store_sale";end=s.endsAt}}
-  /* bulk discounts (Admin > Products > Bulk discount). rule: skip = products with their own discount keep it,
-     best = the lower price wins, stack = the bulk % is taken off the product's own discounted price */
-  BULK.forEach(b=>{if(!(b.scope==="all"||(b.scope==="categories"&&(b.category_ids||[]).includes(p.categoryId))))return;
-    if(b.rule==="skip"&&own<p.price)return;
-    const st=b.rule==="stack"&&own<p.price,cp=pctPrice(st?own:p.price,+b.percent);
-    if(cp>=1&&cp<p.price&&cp<best){best=cp;src="bulk";end=st?ownEnd:null}});
   liveCamps().forEach(c=>{if(!covers(c,p))return;const cp=c.discount_type==="percent"?pctPrice(p.price,+c.discount_value):p.price-(+c.discount_value);
     if(cp>=1&&cp<p.price&&(cp<best||(cp===best&&src!=="campaign"))){best=cp;src="campaign";camp=c;end=c.show_countdown?c.ends_at:null}});
   return {unit:best,src,camp,end};
@@ -934,9 +919,6 @@ const pctOff=p=>{const e=eff(p);return p.price&&e!=null&&e<p.price?Math.round((p
 /* the "% OFF" label is always worked out from the real original and discounted prices */
 const off=p=>{const n=pctOff(p);return n>0?T("pctOff").replace("{n}",n):(eff(p)!=null&&p.price!=null&&eff(p)<p.price?T("saleBadge"):"")};
 const priceHTML=p=>{const e=eff(p);return p.price!=null&&e<p.price?`<span class="now is-sale">${money(e)}</span><s>${money(p.price)}</s>`:`<span class="now">${money(p.price)}</span>`};
-const freeDel=amt=>{const d=SETTINGS.delivery||{};return d.charge===0||(d.freeAbove!=null&&amt!=null&&amt>=d.freeAbove)};
-const TRUCK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>';
-const fdHTML=(amt,cls)=>freeDel(amt)?`<div class="${cls||"fd"}">${TRUCK}<span>${esc(T("freeDelivery"))}</span></div>`:"";
 const cdnHTML=(end,sm)=>`<div class="cdn${sm?" sm":""}" data-end="${esc(end)}" role="timer">${[T("days"),T("hours"),T("min"),T("sec")].map(x=>`<div><b>00</b><small>${x}</small></div>`).join("")}</div>`;
 function tick(){
   let ended=false;
@@ -1098,7 +1080,7 @@ function cardHTML(p,i){
       ${tags?`<div class="tags">${tags}</div>`:""}${p.video?`<span class="hint">${T("video")}</span>`:""}
       <button class="qv" type="button" data-qv="${p.id}">${esc(T("quickView"))}</button></div>
     <h3><a href="#p/${p.id}" data-open="${p.id}">${p.name}</a></h3><div class="cat">${esc(catName(p.category))}</div>
-    <div class="pr">${priceHTML(p)}${pctOff(p)?`<span class="pct">−${pctOff(p)}%</span>`:""}</div>${p.price!=null?fdHTML(eff(p)):""}
+    <div class="pr">${priceHTML(p)}${pctOff(p)?`<span class="pct">−${pctOff(p)}%</span>`:""}</div>
     <div class="bot"><div class="dots" aria-label="${n} colours">${p.colours.slice(0,5).map(x=>`<i class="dot" style="background:${x.hex}" title="${x.name}"></i>`).join("")}${n>5?`<small>+${n-5}</small>`:""}</div><span class="av${ok?"":" out"}">${ok?T("inStock"):T("outStock")}</span></div></div>`}
 
 /* ---------- listing: views, filters, sorting ---------- */
@@ -1302,8 +1284,7 @@ function renderProduct(){
   <div class="info">
     <div class="pcat">${esc(catName(p.category))}${p.gender&&p.gender!=="unisex"?" · "+esc(T(p.gender)):""}</div>
     <h1>${p.name}</h1>
-    <div class="price">${priceHTML(p)}${pctOff(p)?`<span class="off">−${pctOff(p)}%</span>`:o?`<span class="off">${esc(o)}</span>`:""}</div>
-    ${p.price!=null?fdHTML(eff(p),"fd pfd"):""}
+    <div class="price">${priceHTML(p)}${o?`<span class="off">${esc(o)}</span>`:""}</div>
     ${d.camp?`<div class="pcamp"><b>${esc(d.camp.badge_text||d.camp.name)}</b>${d.end?`<span class="mut" style="color:var(--muted)">${esc(T("saleEnds"))}</span>${cdnHTML(d.end,true)}`:""}</div>`:d.end?`<div class="pcd"><small>${T("offerEnds")}</small>${cdnHTML(d.end,true)}</div>`:""}
     <span class="badge ${ok?'':'out'}">${ok?T("inStock"):T("outStock")}</span>${p.sku?`<span style="margin-left:12px;font-size:12px;color:var(--muted)">SKU: ${p.sku}</span>`:""}
     <p class="pdesc">${p.description||""}</p>
@@ -1433,9 +1414,8 @@ function drawCoupon(){
 }
 function drawTotals(){
   const el=$("#ctot");if(!el)return;
-  const t=totals(),q=COUPON&&COUPON.sig===cartSig()?COUPON.q:null,del=v=>SETTINGS.delivery.charge==null?T("atCheckout"):v?pkr(v):`<b class="fdv">${esc(T("free"))}</b>`;
-  const fdl=cart.length&&SETTINGS.delivery.charge!=null&&!+(q?q.delivery:t.ship)?`<div class="fd cfd">${TRUCK}<span>${esc(T("freeDeliveryOrder"))}</span></div>`:"";
-  el.innerHTML=fdl+(q?`
+  const t=totals(),q=COUPON&&COUPON.sig===cartSig()?COUPON.q:null,del=v=>SETTINGS.delivery.charge==null?T("atCheckout"):v?pkr(v):T("free");
+  el.innerHTML=q?`
    <div class="row"><span>${T("subtotal")}</span><span>${pkr(q.subtotal)}</span></div>
    <div class="row cpl"><span>${T("couponLbl")}</span><span>${esc(q.code)}</span></div>
    <div class="row disc"><span>${T("discountLbl")}${q.type==="percent"?" ("+(+q.value)+"%)":""}</span><span>−${pkr(q.discount)}</span></div>
@@ -1443,7 +1423,7 @@ function drawTotals(){
    <div class="row tot"><span>${T("total")}</span><span>${pkr(q.total)}</span></div>`:`
    <div class="row"><span>${T("subtotal")}</span><span>PKR ${t.sub.toLocaleString("en-PK")}</span></div>
    <div class="row"><span>${T("delivery")}</span><span>${del(t.ship)}</span></div>
-   <div class="row tot"><span>${T("total")}</span><span>PKR ${t.tot.toLocaleString("en-PK")}</span></div>`);
+   <div class="row tot"><span>${T("total")}</span><span>PKR ${t.tot.toLocaleString("en-PK")}</span></div>`;
 }
 async function applyCoupon(code,quiet){
   code=String(code||"").trim();
