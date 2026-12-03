@@ -95,9 +95,15 @@ input.bad{border-color:#b00020!important;background:#fff8f8}
 @media print{body *{visibility:hidden}.printable,.printable *{visibility:visible}.printable{position:absolute;left:0;top:0;width:100%}}
 .specrow{display:grid;grid-template-columns:1fr 1.4fr auto;gap:8px;margin-bottom:8px}
 .mainimg{display:flex;gap:12px;align-items:center}.mainimg .im{position:relative;width:96px;height:96px}.mainimg .im img{width:100%;height:100%;object-fit:cover;border-radius:6px;border:1px solid var(--line)}.mainimg .x{position:absolute;top:4px;right:4px;background:#000;color:#fff;border:0;border-radius:50%;width:22px;height:22px;cursor:pointer}
+.pcell{min-width:190px;line-height:1.5}.pcell .tag{white-space:nowrap;margin-top:3px}
+.bulk{border:1px solid var(--line);border-radius:6px;background:#fff;padding:14px 16px;margin-bottom:12px}
+.bulk .bh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.bulk table{min-width:0}.bulk td,.bulk th{padding:8px 10px}
+.bulk .rules{font-size:12.5px;color:var(--mut);margin-top:8px;line-height:1.55}
 .wsw{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:#fcfcfc;margin-bottom:12px;flex-wrap:wrap}
 .wsite{border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:8px}
-.wv{position:relative;width:100%;height:240px;opacity:0;transition:opacity .4s}.wv.ok{opacity:1}
+.wv{position:relative;width:100%;height:240px;background:#000;border-radius:6px;overflow:hidden}
+.wv[data-mode="key"],.wv[data-mode="none"],.wv.native{background:transparent!important;overflow:visible}.wv[data-mode="key"]:not(.ok),.wv[data-mode="none"]:not(.ok){opacity:0}
 .wv video,.wv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;border:0;display:block}
 .wv canvas{opacity:0}.wv.key canvas{opacity:1}.wv.key video{opacity:.01;pointer-events:none}.wv.panel video{border-radius:6px}
 .wv.plain video{-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%)}
@@ -244,11 +250,11 @@ CHG.walletsw=async t=>{
 
 /* ---------------- products ---------------- */
 V.products=async()=>{
-  const [p,c]=await Promise.all([sb.from("products").select("*,product_colours(*),categories(name)").order("created_at",{ascending:false}),sb.from("categories").select("*").order("sort")]);
+  const [p,c]=await Promise.all([sb.from("products").select("*,product_colours(*),categories(name)").order("created_at",{ascending:false}),sb.from("categories").select("*").order("sort"),loadBulk()]);
   if(p.error)throw p.error;if(c.error)throw c.error;
   S.prods=p.data;S.cats=c.data;S.hasKids=S.prods.some(x=>"gender" in x);
-  $("#view").innerHTML=walletSwitch()+`<div class="bar"><input id="pq" placeholder="Search products" data-chg="plist"><select id="pf" data-chg="plist"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="featured">Featured</option><option value="new">New Arrivals</option><option value="best">Best Sellers</option><option value="noprice">No price yet</option><option value="nogender">Boys / Girls not set</option><option value="out">Out of stock</option></select><button class="b" data-act="newprod">+ Add product</button>${S.hasKids&&S.prods.some(x=>!x.gender)?'<button class="b o" data-act="gfill" title="Sets Boys / Girls from product names that contain the word Boy or Girl">Fill Boys / Girls from names</button>':""}</div><div class="tw" id="plist"></div>`;
-  $("#pq").addEventListener("input",drawProds);drawProds();
+  $("#view").innerHTML=walletSwitch()+`<div id="bulkbox"></div><div class="bar"><input id="pq" placeholder="Search products" data-chg="plist"><select id="pf" data-chg="plist"><option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="featured">Featured</option><option value="new">New Arrivals</option><option value="best">Best Sellers</option><option value="noprice">No price yet</option><option value="nogender">Boys / Girls not set</option><option value="out">Out of stock</option></select><button class="b" data-act="newprod">+ Add product</button>${S.hasKids&&S.prods.some(x=>!x.gender)?'<button class="b o" data-act="gfill" title="Sets Boys / Girls from product names that contain the word Boy or Girl">Fill Boys / Girls from names</button>':""}</div><div class="tw" id="plist"></div>`;
+  $("#pq").addEventListener("input",drawProds);drawProds();drawBulk();
 };
 CHG.plist=()=>drawProds();
 function drawProds(){
@@ -296,6 +302,7 @@ function prodForm(id){
    <div class="f"><span>Main product image (only one needed)</span><div class="mainimg"><div id="mimg"></div><label class="b o s">Upload image<input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden data-chg="mimgup"></label></div></div>
    ${L("Description",`<textarea id="pdesc" rows="3">${esc(p.description)}</textarea>`)}
    <div id="pdbox"><h3 style="margin-bottom:8px">Scheduled / percentage discount <span class="mut" style="font-weight:400">(optional, the discounted price above wins if both are set)</span></h3>
+    <p class="mut" style="font-size:12px;margin:-4px 0 10px">This product's own discount overrides an all-products discount (Products &gt; All-products discount) unless that discount is set to "lower price wins" or "add on top".</p>
     <label class="tg"><input type="checkbox" id="pden" ${p.discount_value!=null?"checked":""}> Discount enabled</label>
     <div class="r2">${L("Type",`<select id="pdt"><option value="percent" ${p.discount_type!=="fixed"?"selected":""}>Percentage (%)</option><option value="fixed" ${p.discount_type==="fixed"?"selected":""}>Fixed amount (PKR)</option></select>`)}
     ${L("Discount value",`<input id="pdv" type="number" min="0" value="${p.discount_value??""}">`)}</div>
@@ -902,9 +909,9 @@ V.site=async()=>{
 CHG.grp=t=>{S.grp=t.value;drawGroup();pvScroll()};
 ACT.pvd=()=>$("#pvw").classList.remove("m");ACT.pvm=()=>$("#pvw").classList.add("m");
 function pv(){clearTimeout(pv.t);pv.t=setTimeout(()=>{const f=$("#pv");f&&f.contentWindow&&f.contentWindow.postMessage({raasPreview:JSON.parse(JSON.stringify(S.draft))},"*")},120)}
-const SCR={tiles:"#cats-sec",ages:"#ages-sec",why:"#why-sec",instagram:"#insta-sec",sizeguide:"",hero:"#top",layers:"#top",motion:"#top",ticker:".ticker",sections:"#shop",sale:"#sale",banner:"#banner",about:"#about",contact:"footer",policies:"footer",footer:"footer",delivery:"#shop",colours:"",seccolors:"",sizes:"",type:"",brand:"",announcement:"",text:""};
+const SCR={ages:"#shop",why:"#why-sec",instagram:"#insta-sec",sizeguide:"",hero:"#top",layers:"#top",motion:"#top",ticker:".ticker",sections:"#shop",sale:"#sale",banner:"#banner",about:"#about",contact:"footer",policies:"footer",footer:"footer",delivery:"#shop",colours:"",seccolors:"",sizes:"",type:"",brand:"",announcement:"",text:""};
 function pvScroll(){const f=$("#pv");f&&f.contentWindow&&f.contentWindow.postMessage({raasScroll:SCR[S.grp]||""},"*")}
-const SECN={ticker:"Moving text band",sale:"Old store-wide sale strip",banner:"Motion banner",shop:"All products (with filters)",about:"About",categories:"Shop by Category",ages:"Shop by Age",newArrivals:"New Arrivals",bestSellers:"Best Sellers",why:"Why Choose RAAS",reviews:"Customer Reviews",instagram:"Instagram gallery",newsletter:"Newsletter"};
+const SECN={ticker:"Moving text band",sale:"Old store-wide sale strip",banner:"Motion banner",shop:"All products (with filters)",about:"About",newArrivals:"New Arrivals",why:"Why Choose RAAS",reviews:"Customer Reviews",instagram:"Instagram gallery",newsletter:"Newsletter"};
 /* "Opens" choices for tiles and size charts: fixed pages + your categories + your age groups */
 function targetOpts(only){const c=(S.siteCats||[]).map(x=>["cat:"+x.slug,"Category: "+x.name+(x.active?"":" (hidden)")]);
   if(only==="cat")return [["all","All products"],...c];
@@ -1131,8 +1138,9 @@ function tabWallet(){
     <div class="wv" id="wsitebox" data-mode="${esc(w.bgMode||"auto")}" data-tol="${+w.tolerance||18}" data-auto="1" data-page="${esc(siteBg())}"><video src="${esc(h.video)}" crossorigin="anonymous" muted playsinline loop autoplay preload="auto"></video><canvas aria-hidden="true"></canvas></div></div><div class="mut" style="font-size:12px;word-break:break-all">${esc(h.video)}</div>`:`<div class="mut" style="padding:20px;border:1px dashed #aaa;text-align:center">No video yet. The hero shows your fallback image, or else a collage of your own product photos (featured products first).</div>`}
    <div class="mrow"><label class="b s" id="wvbtn">${h.video?"Replace video":"Upload hero video"}<input type="file" hidden accept="video/mp4,video/webm,.mp4,.webm" data-chg="wvup" data-k="hero.video"></label>
    ${h.video?`<button class="b d s" data-act="emdel" data-k="hero.video">Delete video</button>`:""}</div></div>
-  <h3 style="margin:14px 0 8px">Transparent background</h3>
-  ${eSel("Background removal","ext.wallet.bgMode",[["auto","Automatic (recommended)"],["key","Always remove the solid background colour"],["panel","Keep the background – show the video on its own colour panel (safest for dark clothes on black)"],["none","Off – show the video exactly as uploaded"]])}
+  <h3 style="margin:14px 0 8px">Video background</h3>
+  ${eSel("Background","ext.wallet.bgMode",[["auto","Automatic (recommended) – solid panel in the video's own background colour (black for a clip on black); real transparent videos stay transparent"],["panel","Always a solid panel in the video's background colour"],["key","Remove the solid background colour (NOT for dark clothes on a dark background – it cuts holes into the garment)"],["none","Off – show the video exactly as uploaded"]])}
+  <p class="mut" style="font-size:12px;margin:-4px 0 10px">Best file: MP4 (H.264), 30 fps, no sound, filmed on pure black, square or portrait crop with the garment centred.</p>
   ${eRng("Removal strength (raise it if a thin edge of background remains, lower it if dark parts of the garment disappear)","ext.wallet.tolerance",4,60,1)}
   <div class="f"><span>Transparent copy for iPhone / Safari (optional, HEVC with alpha .mov / .mp4)</span>
    <div class="mrow"><label class="b o s">${w.hevc?"Replace":"Upload"}<input type="file" hidden accept="video/quicktime,video/mp4,.mov,.mp4" data-chg="wvup" data-k="ext.wallet.hevc"></label>${w.hevc?`<button class="b d s" data-act="emdel" data-k="ext.wallet.hevc">Delete</button>`:""}</div>
@@ -1229,9 +1237,122 @@ ACT.edresetall=()=>{if(!confirm("Reset EVERYTHING in the editor (texts, fonts, c
 /* ---- product discounts: live calculator ---- */
 function finalPrice(price,type,val){if(price==null||val==null||val==="")return price;return type==="percent"?Math.round(price*(1-val/100)):Math.max(0,Math.round(price-val))}
 function discCell(p){
-  if(p.price==null)return '<span class="mut">not set</span>';if(p.discount_value==null)return money(p.price);
-  const n=Date.now(),s=p.discount_start&&Date.parse(p.discount_start)>n?"scheduled":p.discount_end&&Date.parse(p.discount_end)<=n?"expired":"active";
-  return `<s class="mut">${money(p.price)}</s> <b>${money(finalPrice(p.price,p.discount_type,p.discount_value))}</b><br><span class="tag">${p.discount_type==="percent"?p.discount_value+"% off":"PKR "+p.discount_value+" off"}</span> <span class="tag ${s==="active"?"delivered":s==="scheduled"?"pending":"cancelled"}">${s}</span>`}
+  if(p.price==null)return '<span class="mut">not set</span>';
+  const b=bulkPrice(p,S.bulk||[]),pct=b.unit<p.price?Math.round((p.price-b.unit)/p.price*100):0;
+  const head=b.unit<p.price?`<b>${money(b.unit)}</b> <span class="mut">${pct}% OFF</span><br><s class="mut">${money(p.price)}</s>`:money(p.price);
+  let tags="";
+  if(p.discount_value!=null){const n=Date.now(),s=p.discount_start&&Date.parse(p.discount_start)>n?"scheduled":p.discount_end&&Date.parse(p.discount_end)<=n?"expired":"active";
+    tags+=`<span class="tag" title="This product's own discount">Own: ${p.discount_type==="percent"?p.discount_value+"% off":"PKR "+p.discount_value+" off"}</span> <span class="tag ${s==="active"?"delivered":s==="scheduled"?"pending":"cancelled"}">${s}</span>`}
+  else if(p.sale_price!=null&&p.sale_price<p.price)tags+=`<span class="tag" title="Discounted / sale price set on this product">Own sale price</span>`;
+  if(b.src==="bulk")tags+=` <span class="tag" style="background:#000;color:#fff" title="All-products discount">All products ${esc(bulkLabel(b.bulk))}</span>`;
+  else if(b.skipped)tags+=` <span class="tag" title="The all-products discount is not applied because this product has its own discount">own discount wins</span>`;
+  return `<div class="pcell">${head}${tags?"<br>"+tags:""}</div>`}
+
+/* ---------------- All-products discount (table bulk_discounts, supabase/migration-bulk-discounts.sql) ----------------
+   A bulk discount is never written into the products: switching it off or removing it brings every price back.
+   Rule for products that have their OWN discount (same rule as raas_best_price() on the server and deal() on the website):
+     skip  (default) the product keeps its own discount: the single-product discount overrides the all-products discount
+     best  the customer gets the lower of the two prices
+     stack the all-products discount is taken off the product's own discounted price
+   Fixed amounts (PKR off) need the optional supabase/migration-bulk-fixed-amount.sql. */
+const BULK_RULES={skip:"Products with their own discount keep it (single-product discount wins)",best:"Lower price wins",stack:"Add on top of the product's own discount"};
+const bulkLabel=b=>b.discount_type==="fixed"?money(b.amount)+" off":(+b.percent)+"% off";
+async function loadBulk(){
+  const r=await sb.from("bulk_discounts").select("*").order("created_at");
+  if(r.error){S.bulk=[];S.bulkOk=false;S.bulkFixed=false;return}
+  S.bulk=r.data||[];S.bulkOk=true;
+  const f=await sb.from("bulk_discounts").select("id,discount_type,amount").limit(1);S.bulkFixed=!f.error;
+}
+function ownPrice(p){
+  if(p.sale_price!=null&&p.sale_price<p.price)return +p.sale_price;
+  const n=Date.now();
+  if(p.discount_value!=null&&(!p.discount_start||Date.parse(p.discount_start)<=n)&&(!p.discount_end||Date.parse(p.discount_end)>n))return p.discount_type==="percent"?Math.round(p.price*(100-p.discount_value)/100):Math.max(0,p.price-p.discount_value);
+  return +p.price}
+/* the product's price from its own discount + the active all-products discounts (campaigns are shown under Sale & Campaigns) */
+function bulkPrice(p,list){
+  if(p.price==null)return {unit:null,src:"regular"};
+  const own=ownPrice(p);let best=own,src=own<p.price?"product":"regular",bulk=null,skipped=false;
+  list.filter(b=>b.active).forEach(b=>{
+    if(!(b.scope==="all"||(b.scope==="categories"&&(b.category_ids||[]).includes(p.category_id))))return;
+    if(b.rule==="skip"&&own<p.price){skipped=true;return}
+    const base=b.rule==="stack"&&own<p.price?own:+p.price,fx=b.discount_type==="fixed",v=fx?+b.amount:+b.percent;if(!(v>0))return;
+    const cp=fx?base-v:Math.round(base*(100-v)/100);
+    if(cp>=1&&cp<p.price&&cp<best){best=cp;src="bulk";bulk=b}});
+  return {unit:best,src,bulk,skipped:skipped&&src!=="bulk"}}
+function drawBulk(){
+  const el=$("#bulkbox");if(!el)return;
+  const own=(S.prods||[]).filter(p=>p.discount_value!=null||(p.sale_price!=null&&p.price!=null&&p.sale_price<p.price)).length;
+  if(!S.bulkOk){el.innerHTML=`<div class="bulk"><div class="bh"><b>All-products discount</b>${own?`<button class="b o s" data-act="bkresetown">Remove every product's own discount (${own})</button>`:""}</div><p class="mut">To give a discount to ALL products at once, run <b>supabase/migration-bulk-discounts.sql</b> once in Supabase &gt; SQL Editor, then reload this page. Single-product discounts work without it (Edit a product &gt; discount).</p></div>`;return}
+  const cn=id=>{const c=(S.cats||[]).find(x=>x.id===id);return c?c.name:"?"};
+  const list=S.bulk||[],live=list.filter(b=>b.active).length;
+  el.innerHTML=`<div class="bulk"><div class="bh"><div><b>All-products discount</b> <span class="mut">${live?live+" active":"none active"}</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="b s" data-act="bknew">+ Discount ALL products</button>${list.length||own?`<button class="b d s" data-act="bkreset">Reset / remove all discounts</button>`:""}</div></div>
+    ${list.length?`<div class="tw"><table><tr><th>Name</th><th>Discount</th><th>Applies to</th><th>Products with their own discount</th><th>On</th><th></th></tr>${list.map(b=>`<tr><td>${esc(b.name||"All-products discount")}</td><td><b>${esc(bulkLabel(b))}</b></td><td>${b.scope==="all"?"All products":esc((b.category_ids||[]).map(cn).join(", "))}</td><td>${esc(BULK_RULES[b.rule]||b.rule)}</td>
+      <td><input type="checkbox" data-chg="bkon" data-id="${b.id}" ${b.active?"checked":""} aria-label="Discount on/off"></td><td style="white-space:nowrap"><button class="b o s" data-act="bkedit" data-id="${b.id}">Edit</button> <button class="b d s" data-act="bkrm" data-id="${b.id}">Remove</button></td></tr>`).join("")}</table></div>`:""}
+    <p class="rules"><b>Which price wins:</b> a product's <b>own</b> discount (Edit product) overrides the all-products discount unless you choose otherwise below. Several all-products discounts never add up: the customer gets the single lowest price. Live campaigns (Sale &amp; Campaigns) also apply when they give a lower price. Switching a discount off or removing it brings the original prices back at once.</p></div>`;
+}
+function bulkForm(id){
+  const b=id?S.bulk.find(x=>x.id===id):{name:"",discount_type:"percent",percent:30,amount:null,scope:"all",category_ids:[],rule:"skip",active:true};
+  S.BK={id,scope:b.scope,cids:new Set(b.category_ids||[])};
+  const L=(t,h)=>`<label class="f"><span>${t}</span>${h}</label>`;
+  modal(`<h2>${id?"Edit":"New"} all-products discount</h2>
+   ${L("Name (only for you)",`<input id="bkn" maxlength="80" value="${esc(b.name||"")}" placeholder="e.g. Winter sale 30%">`)}
+   <div class="r2">${L("Type",`<select id="bkt" data-chg="bkcalc"><option value="percent" ${b.discount_type!=="fixed"?"selected":""}>Percentage (%)</option>${S.bulkFixed?`<option value="fixed" ${b.discount_type==="fixed"?"selected":""}>Fixed amount (PKR)</option>`:""}</select>`)}
+   ${L("Value",`<input id="bkv" type="number" min="1" step="1" value="${b.discount_type==="fixed"?(b.amount??""):(b.percent??"")}">`)}</div>
+   ${S.bulkFixed?"":`<p class="mut" style="margin:-6px 0 10px;font-size:12px">Fixed PKR amounts for all products: run the optional supabase/migration-bulk-fixed-amount.sql once.</p>`}
+   <div class="tabs" style="margin:-4px 0 10px;display:flex;gap:6px;flex-wrap:wrap"><span class="mut" style="align-self:center;font-size:12px">Quick:</span>${[10,20,30,40,50].map(n=>`<button type="button" class="b o s" data-act="bkq" data-n="${n}">${n}%</button>`).join("")}</div>
+   ${L("Applies to",`<select id="bks" data-chg="bkscope"><option value="all" ${b.scope==="all"?"selected":""}>All products</option><option value="categories" ${b.scope==="categories"?"selected":""}>Chosen categories</option></select>`)}
+   <div id="bkcats" ${b.scope==="categories"?"":"hidden"} style="margin:-4px 0 12px">${(S.cats||[]).map(c=>`<label class="tg" style="margin:0 0 4px"><input type="checkbox" data-chg="bkcat" value="${c.id}" ${S.BK.cids.has(c.id)?"checked":""}> ${esc(c.name)}</label>`).join("")||'<p class="mut">No categories yet.</p>'}</div>
+   ${L("Products that already have their OWN discount",`<select id="bkr" data-chg="bkcalc">${Object.entries(BULK_RULES).map(([k,l])=>`<option value="${k}" ${b.rule===k?"selected":""}>${l}${k==="skip"?" — recommended":""}</option>`).join("")}</select>`)}
+   <label class="tg"><input type="checkbox" id="bka" ${b.active?"checked":""}> Active (live on the website)</label>
+   <div id="bkpv" class="tw" style="max-height:300px"></div>
+   <div class="acts"><button class="b o" data-act="close">Cancel</button><button class="b" data-act="bksave">${id?"Save":"Apply discount"}</button></div>`,true);
+  $("#bkv").addEventListener("input",bkPreview);bkPreview();
+}
+function bkRow(){
+  const t=$("#bkt").value,v=$("#bkv").value===""?null:+$("#bkv").value;
+  return {name:$("#bkn").value.trim(),scope:S.BK.scope,category_ids:S.BK.scope==="categories"?[...S.BK.cids]:[],rule:$("#bkr").value,active:$("#bka").checked,
+    ...(S.bulkFixed?{discount_type:t,percent:t==="percent"?v:null,amount:t==="fixed"?v:null}:{percent:v})};
+}
+function bkPreview(){
+  const el=$("#bkpv");if(!el)return;const r=bkRow(),v=r.discount_type==="fixed"?r.amount:r.percent;
+  if(!(v>0)){el.innerHTML='<p class="mut" style="padding:10px">Enter the discount value to see every product\'s new price.</p>';return}
+  const others=(S.bulk||[]).filter(b=>b.id!==S.BK.id),test={...r,id:"_new",active:true,discount_type:r.discount_type||"percent"};
+  const ps=(S.prods||[]).filter(p=>p.active&&p.price!=null);
+  el.innerHTML=`<table><tr><th>Product</th><th>Original</th><th>Customer pays</th><th></th></tr>${ps.map(p=>{const x=bulkPrice(p,[...others,test]),pct=x.unit<p.price?Math.round((p.price-x.unit)/p.price*100):0;
+    const why=x.src==="bulk"&&x.bulk.id==="_new"?"":x.skipped?"own discount wins":x.src==="product"?"own discount is lower":x.src==="bulk"?"another all-products discount is lower":"not included";
+    return `<tr><td>${esc(p.name)}</td><td>${money(p.price)}</td><td><b>${money(x.unit)}</b>${pct?` <span class="mut">${pct}% OFF</span>`:""}</td><td class="mut">${why}</td></tr>`}).join("")||'<tr><td colspan="4" class="mut">No active products with a price.</td></tr>'}</table>`;
+}
+CHG.bkcalc=()=>bkPreview();
+CHG.bkscope=t=>{S.BK.scope=t.value;$("#bkcats").hidden=t.value!=="categories";bkPreview()};
+CHG.bkcat=t=>{t.checked?S.BK.cids.add(t.value):S.BK.cids.delete(t.value);bkPreview()};
+ACT.bkq=a=>{$("#bkt").value="percent";$("#bkv").value=a.dataset.n;bkPreview()};
+ACT.bknew=()=>bulkForm(null);
+ACT.bkedit=a=>bulkForm(a.dataset.id);
+ACT.bksave=async()=>{
+  const r=bkRow(),fx=r.discount_type==="fixed",v=fx?r.amount:r.percent;
+  if(!(v>0))throw new Error("Enter a discount value above zero");
+  if(!Number.isInteger(v))throw new Error("Use a whole number");
+  if(!fx&&v>95)throw new Error("A percentage must be between 1 and 95");
+  if(fx){const lo=Math.min(...(S.prods||[]).filter(p=>p.active&&p.price!=null).map(p=>+p.price));if(isFinite(lo)&&v>=lo&&!confirm(`PKR ${v} off is not smaller than your cheapest product (${money(lo)}). Products that would drop below PKR 1 simply keep their price. Continue?`))return}
+  if(r.scope==="categories"&&!r.category_ids.length)throw new Error("Choose at least one category");
+  const q=S.BK.id?sb.from("bulk_discounts").update(r).eq("id",S.BK.id):sb.from("bulk_discounts").insert(r);
+  const res=await q;if(res.error)throw res.error;
+  closeModal();toast(r.active?"Discount is live on the website":"Saved (switched off)");V.products()};
+CHG.bkon=async t=>{const r=await sb.from("bulk_discounts").update({active:t.checked}).eq("id",t.dataset.id);if(r.error){t.checked=!t.checked;throw r.error}
+  const b=S.bulk.find(x=>x.id===t.dataset.id);if(b)b.active=t.checked;drawBulk();drawProds();toast(t.checked?"Discount switched ON":"Discount switched OFF – original prices are back")};
+ACT.bkrm=async a=>{if(!confirm("Remove this all-products discount? Prices go back to each product's own price immediately."))return;
+  const r=await sb.from("bulk_discounts").delete().eq("id",a.dataset.id);if(r.error)throw r.error;toast("Removed");V.products()};
+async function clearOwn(){
+  const ids=(S.prods||[]).filter(p=>p.discount_value!=null||(p.sale_price!=null&&p.price!=null&&p.sale_price<p.price)).map(p=>p.id);
+  for(const id of ids){const r=await sb.from("products").update({discount_type:null,discount_value:null,discount_start:null,discount_end:null,sale_price:null}).eq("id",id);if(r.error)throw r.error}
+  return ids.length}
+ACT.bkresetown=async()=>{if(!confirm("Remove the own discount (discount % / fixed / discounted price) from EVERY product?"))return;const n=await clearOwn();toast(n+" product discount"+(n===1?"":"s")+" removed");V.products()};
+ACT.bkreset=async()=>{
+  const own=(S.prods||[]).filter(p=>p.discount_value!=null||(p.sale_price!=null&&p.price!=null&&p.sale_price<p.price)).length,bl=(S.bulk||[]).length;
+  if(!confirm(`Reset all discounts?\n\n• Remove ${bl} all-products discount${bl===1?"":"s"}\n• Remove the own discount from ${own} product${own===1?"":"s"}\n\nEvery product goes back to its original price. Sale campaigns (Sale & Campaigns) and coupons are not touched.`))return;
+  for(const b of S.bulk||[]){const r=await sb.from("bulk_discounts").delete().eq("id",b.id);if(r.error)throw r.error}
+  await clearOwn();toast("All discounts removed – original prices are back");V.products()};
 function calcDisc(){
   const el=$("#pcalc");if(!el)return;const price=$("#pprice").value===""?null:+$("#pprice").value,en=$("#pden").checked,t=$("#pdt").value,v=$("#pdv").value===""?null:+$("#pdv").value;
   $("#pdbox").style.opacity=en?1:.5;

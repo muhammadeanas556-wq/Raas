@@ -1,0 +1,48 @@
+RAAS UPDATE: ALL-PRODUCTS DISCOUNT + DARAZ PRICES, SECTIONS REMOVED, BLACK & WHITE THEME, 360 VIDEO FIX
+
+Replace these 4 files (same folders), nothing else:
+  index.html               REPLACE  storefront
+  admin/index.html         REPLACE  admin
+  shared/config.js         REPLACE  defaults + one-time settings update (rev 3)
+  shared/raas-extras.js    REPLACE  hero 360 video renderer
+Optional NEW file:
+  supabase/migration-bulk-fixed-amount.sql   only for FIXED (PKR) all-products discounts, see step 2
+Do NOT touch: shared/supabase-config.js, google-sheets/Code.gs, the other .sql files.
+
+1. DATABASE
+   a) All-products discounts need the table from supabase/migration-bulk-discounts.sql (already in your repo).
+      If Admin > Products says "run supabase/migration-bulk-discounts.sql", run it once (Supabase > SQL Editor > paste all > Run).
+      Single-product discounts work without it.
+   b) OPTIONAL: for "PKR 200 off all products" (fixed amounts) also run supabase/migration-bulk-fixed-amount.sql once,
+      AFTER (a). Safe to run again. Percentage discounts work without it; existing ones are not changed.
+
+2. WEBSITE: upload the 4 files, deploy, hard refresh (Ctrl+F5) the website and the admin.
+
+3. ADMIN > WEBSITE: press Publish once (saves the one-time update permanently).
+
+4. 360 VIDEO: Admin > Hero Display > Replace video > upload suit-360-web.mp4 (delivered with this update),
+   then Publish. Your current video also plays without white flashes now; the new file is just better:
+   centred square crop (the suit fills the panel), seamless loop (no jump at the loop point), no audio track,
+   H.264 30 fps, a keyframe every second, fast start. 595 KB.
+
+WHAT CHANGED
+ - Admin > Products > "All-products discount": "+ Discount ALL products" (percentage, or PKR if 1b was run; all products
+   or chosen categories), live preview of every product's new price, on/off switch, Edit, Remove, and
+   "Reset / remove all discounts" (removes all-products discounts AND every product's own discount; campaigns and
+   coupons are not touched). The price column shows what customers really pay and which discount wins.
+   Rule: a product's OWN discount overrides the all-products discount (default). Optional per discount:
+   "lower price wins" or "add on top". Website, cart, checkout and the order record all use the same rule.
+ - Daraz-style prices: product cards show the final price, then the original price crossed out with -30%, plus the
+   "30% OFF" badge on the photo. Product page: final price large on top, original crossed out directly below with
+   the -30% label next to it.
+ - Homepage: "Shop by Category", "Shop by Age" and "Best Sellers" removed (also from the Shop menu and the admin
+   section list). Old links to #c/best or #c/age/... still open a normal product list. The Age Group filter on
+   product lists stays (Admin > Website > "Age groups (product filter)").
+ - Black & white: #FFFFFF / #F8F8F8 / #F2F2F2 surfaces, #1A1A1A text, #000000 buttons and badges, #666666 secondary
+   text and crossed-out prices. One-time update: saved website colours are set to these once; afterwards editable.
+ - 360 hero video: shown on a solid black panel from the first paint. "Automatic" no longer cuts the background out
+   (it was eating holes into the black suit = the white flashes, and the per-frame cut-out caused the lag). One
+   persistent video element (not restarted by price refreshes, settings or screen rotation), paused while scrolled
+   away. The admin option "Remove the solid background colour" still exists but is not for dark clothes on black;
+   if it was selected, the one-time update switches it back to Automatic.
+ - Phones: the two hero buttons no longer wrap onto two lines; on very small phones they stack full width.

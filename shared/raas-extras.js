@@ -147,6 +147,12 @@ window.RAAS_ELEMENTS=EL;window.RAAS_EXT_DEFAULTS=EXT_DEFAULTS;window.RAAS_extMer
      fully opaque and shows the video's own colours (nothing of the page shines through, so nothing is bleached).
      Only the thin outline is blended (anti-aliased), with the background colour un-mixed from those edge pixels.
    - panel: no removal; the video is shown on a panel of its own background colour (safe fallback).
+   Dec 2026 - 360 video white flashes / lag: "Automatic" no longer removes the background. A black suit filmed on black
+   is almost the same colour as its background, so the flood fill ate into the fabric and the white page showed through
+   (a different hole every frame = white flashes), and building that mask on every frame on the main thread made the
+   playback stutter. Automatic now shows the video on a solid panel of its own background colour (#000 for this clip)
+   from the very first paint: no white layer, no opacity fade, no per-frame work. Real transparent videos (alpha) are
+   still shown transparent, and "Always remove the background" still keys (only when chosen in the admin).
    Why the old version washed the garment out: it treated every pixel within ~25% of black as "background"
    (threshold 64/255) and made it transparent. A black / charcoal suit is mostly darker than that, so the flood fill ran
    straight into the fabric and the white page showed through: only the bright highlights were left. */
@@ -179,21 +185,23 @@ function initWallet(box){
   let mode=box.dataset.mode||"auto",G=null,key=null,dark=false,mw=0,mh=0,sx=null,sctx=null,fr=null,fctx=null,mask=null,bg=null,near=null,q=null,t1=null,t2=null,decided=false,lim=16,first=true;
   const tol=Math.min(60,Math.max(2,+box.dataset.tol||18));
   const set=st=>{box.classList.remove("native","key","plain","panel");box.classList.add(st);box.classList.add("ok")};
-  const panel=()=>{if(key)v.style.background=hex2(key);set("panel")};
+  /* panel = the box itself is painted in the video's own background colour (black until known), so a frame that is not
+     decoded yet, a loop restart or a seek can never show the white page */
+  const panel=()=>{const c=key?hex2(key):"#000000";box.style.backgroundColor=c;v.style.backgroundColor="transparent";set("panel")};
   if(mode==="none"){set("native");decided=true}
-  const failsafe=setTimeout(()=>{if(!decided){decided=true;set(mode==="panel"?"panel":"plain")}},7000);
+  else if(mode!=="key"){box.classList.add("panel","ok")}            // auto / panel: solid panel from the first paint
+  const failsafe=setTimeout(()=>{if(!decided){decided=true;mode==="key"?set("plain"):panel()}},7000);
   function decide(){
     if(decided||v.readyState<2)return;
-    if(box.dataset.nocors==="1"){decided=true;clearTimeout(failsafe);set(mode==="panel"?"panel":"plain");return}
+    if(box.dataset.nocors==="1"){decided=true;clearTimeout(failsafe);mode==="key"?set("plain"):panel();return}
     let r;try{const c=document.createElement("canvas");c.width=c.height=96;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(v,0,0,96,96);r=edgeStats(x.getImageData(0,0,96,96).data,96,96)}
     catch(e){r={kind:"blocked"}}
     decided=true;clearTimeout(failsafe);
-    if(r.kind==="alpha"&&mode!=="key"){set("native");return}
-    if(r.kind==="blocked"||!r.key){set(mode==="panel"?"panel":"plain");return}
-    key=r.key;
-    if(mode==="panel"){panel();return}
-    if(r.kind==="scene"&&mode!=="key"){set("plain");return}
-    startKey();
+    if(r.kind==="alpha"&&mode!=="key"){box.style.backgroundColor="";set("native");return}   // real transparent video
+    if(r.key&&r.kind==="solid")key=r.key;
+    if(mode!=="key"){panel();return}                                   // auto / panel: never cut into the garment
+    if(r.kind==="blocked"||!r.key){set("plain");return}
+    key=r.key;startKey();
   }
   function startKey(){
     try{G=makeGL(cv)}catch(e){console.warn("RAAS hero video: WebGL unavailable",e);G=null}
@@ -264,7 +272,11 @@ function initWallet(box){
   v.addEventListener("loadeddata",()=>{decide();if(G)draw()});
   v.addEventListener("seeked",()=>{if(G)draw()});
   if(v.readyState>=2)decide();
-  if(wantAuto){const kick=()=>{if(box.isConnected&&v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}};v.addEventListener("canplay",kick);kick()}
+  let inView=true;
+  if(wantAuto){const kick=()=>{if(box.isConnected&&v.paused&&inView&&!document.hidden){const p=v.play();if(p&&p.catch)p.catch(()=>{})}};v.addEventListener("canplay",kick);kick();
+    /* save CPU / battery: pause while the hero is scrolled away or the tab is hidden */
+    if("IntersectionObserver" in window){const io=new IntersectionObserver(es=>{inView=es[es.length-1].isIntersecting;if(!box.isConnected){io.disconnect();return}inView?kick():v.pause()},{threshold:0});io.observe(box)}
+    document.addEventListener("visibilitychange",()=>{if(!box.isConnected)return;document.hidden?v.pause():kick()})}
   box.addEventListener("click",()=>{if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}else if(!wantAuto)v.pause()});
 }
 window.RAAS_initWallet=initWallet;
@@ -308,7 +320,9 @@ document.addEventListener("error",e=>{                                         /
 /* do not restart the hero media while only unrelated settings change (keeps the video smooth during live editing) */
 const _buildMedia=buildMedia;let sig="";
 buildMedia=function(){
-  const h=CFG.hero,s=JSON.stringify([h.mediaType,h.image,h.imageMobile,h.video,h.videoMobile,h.poster,h.views,h.viewInterval,h.sampleText,wal(),mq.matches]);
+  /* the signature uses the files that will actually be shown (not the screen size), so rotating a phone / resizing across
+     the tablet breakpoint keeps the same <video> playing instead of re-creating it */
+  const h=CFG.hero,s=JSON.stringify([h.mediaType,h.image,h.imageMobile,h.video,h.videoMobile,h.poster,h.views,h.viewInterval,h.sampleText,wal(),mediaList().map(x=>x.kind+":"+(x.src||"")),APPLE_WEBKIT&&!mq.matches]);
   if(s===sig&&$("#media").children.length)return;
   sig=s;_buildMedia();
 };

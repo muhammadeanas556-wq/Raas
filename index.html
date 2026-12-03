@@ -68,14 +68,16 @@
 <meta name="theme-color" content="#ffffff">
 <style>
 :root{
-  /* The 4 website colours (Admin > Website colours). Everything else is derived from them. */
-  --bg:#ffffff; --bg2:#f5f5f5; --text:#111111; --acc:#000000; --acc-text:#ffffff;
-  --muted:color-mix(in srgb,var(--text) 62%,transparent);
+  /* The 4 website colours (Admin > Website colours). Everything else is derived from them.
+     Black & white palette (Dec 2026): white #FFFFFF, off-white #F8F8F8 / light grey #F2F2F2 surfaces,
+     charcoal #1A1A1A ink, pure black #000000 buttons / badges / active accents, muted grey #666666 secondary text. */
+  --bg:#ffffff; --bg2:#f8f8f8; --text:#1a1a1a; --acc:#000000; --acc-text:#ffffff;
+  --muted:color-mix(in srgb,var(--text) 67%,var(--bg));   /* = #666666 with the default colours */
   --faint:color-mix(in srgb,var(--text) 40%,transparent);
   --line:color-mix(in srgb,var(--text) 11%,transparent);
   --line2:color-mix(in srgb,var(--text) 22%,transparent);
   --surface:color-mix(in srgb,var(--bg2) 70%,var(--bg));
-  --img:color-mix(in srgb,var(--bg2) 75%,var(--bg));
+  --img:color-mix(in srgb,var(--text) 5.7%,var(--bg));      /* = #F2F2F2: photo areas, a touch darker than the #F8F8F8 sections */
   --soft:var(--surface);
   --sale:#000000;   /* black & white theme: sale prices / badges in black (crossed-out old price stays grey) */
   /* kept for older parts of the code */
@@ -174,7 +176,7 @@ nav>a:hover::after,nav .dd>a:hover::after{transform:scaleX(1);transform-origin:l
 .cdots{position:absolute;right:14px;bottom:76px;display:flex;gap:6px;z-index:2}
 .cdots button{width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--bg) 55%,transparent);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .cdots button.on{background:var(--bg)}
-.pvrib{position:sticky;top:0;z-index:300;background:#111111;color:#fff;text-align:center;font-size:13px;padding:10px 14px}
+.pvrib{position:sticky;top:0;z-index:300;background:#000000;color:#fff;text-align:center;font-size:13px;padding:10px 14px}
 
 /* hero */
 .hero{position:relative;background:var(--bg);color:var(--text);overflow:hidden;isolation:isolate;padding:clamp(28px,5vw,64px) 0 clamp(40px,6vw,80px)!important}
@@ -226,25 +228,7 @@ section{padding:var(--space) 0}
 .hs-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:clamp(24px,3vw,40px);flex-wrap:wrap}
 .hs-head h2,.head h2{font-size:calc(clamp(30px,3.6vw,50px)*var(--hs,1)*var(--z-sec,1))}
 .hs-head p{color:var(--muted);margin-top:6px}
-/* category tiles */
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,42vw),1fr));gap:clamp(10px,1.6vw,20px)}
-.tile{position:relative;display:block}
-.tile .ti{aspect-ratio:4/5;background:var(--img);overflow:hidden;border-radius:var(--radius)}
-.tile .ti img{width:100%;height:100%;object-fit:contain;transition:transform 1s var(--ease)}
-.tile:hover .ti img{transform:scale(1.04)}
-.tile .tn{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:500}
-.tile .tn small{color:var(--muted);letter-spacing:.04em;text-transform:none;font-weight:400}
-.tile .ph{width:100%;height:100%;display:grid;place-items:center;font-family:var(--head);font-size:clamp(26px,3vw,38px);color:color-mix(in srgb,var(--text) 30%,transparent)}
-/* age chips */
-.ages{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.ages:has(>.age:only-child){grid-template-columns:minmax(0,420px)}
-.age{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:132px;border:1px solid var(--line2);border-radius:var(--radius);background:var(--bg);padding:18px 12px;text-align:center;transition:background .3s,color .3s,border-color .3s;position:relative;overflow:hidden}
-.age b{font-family:var(--head);font-size:clamp(26px,2.6vw,34px);font-weight:500;line-height:1}
-.age small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.age:hover{background:var(--text);color:var(--bg);border-color:var(--text)}.age:hover small{color:inherit;opacity:.75}
-.age.im{color:#fff;border:0;min-height:180px}
-.age.im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
-.age.im::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:-1}.age.im small{color:#fff}
+/* "Shop by Category" tiles, "Shop by Age" chips and the "Best Sellers" row were removed from the homepage (Dec 2026). */
 /* product rails */
 .rail{display:grid;grid-template-columns:repeat(4,1fr);gap:28px 18px}
 @media(min-width:1600px){.rail{grid-template-columns:repeat(5,1fr)}.rail>.pc:nth-child(n+11){display:none}}
@@ -325,10 +309,13 @@ select{padding:9px 34px 9px 14px;border:1px solid var(--line2);font:inherit;font
 .hint{position:absolute;right:10px;top:10px;z-index:2;background:color-mix(in srgb,var(--bg) 90%,transparent);color:var(--text);font-size:10px;letter-spacing:.12em;padding:5px 9px;border-radius:2px}
 .pc h3{font-family:var(--body);font-size:calc(14px*var(--z-card,1));font-weight:400;letter-spacing:.01em;margin-top:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pc .cat{font-size:12px;color:var(--muted);margin-top:2px;letter-spacing:.02em}
-.pc .pr{font-size:calc(14px*var(--z-price,1));margin-top:6px;font-weight:500;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
-.pc .pr .now.is-sale{color:var(--sale)}
-.pc .pr s{color:var(--muted);font-weight:400;font-size:.92em}
-.pc .pr .pct{font-size:11.5px;color:var(--sale);font-weight:500;letter-spacing:.04em}
+/* Daraz-style card price: final price on its own line, original crossed out + discount % below it (fixed line heights: no layout shift) */
+.pc .pr{font-size:calc(14px*var(--z-price,1));margin-top:6px;font-weight:500;display:flex;flex-direction:column;align-items:flex-start;gap:1px;line-height:1.35;font-variant-numeric:tabular-nums;min-height:calc(1.1em*1.35 + 12.5px*1.35 + 1px)}
+.pc .pr .now{font-weight:600}
+.pc .pr .now.is-sale{color:var(--sale);font-size:1.1em}
+.pc .pr .was{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-size:12.5px;font-weight:400}
+.pc .pr s{color:var(--muted);font-weight:400}
+.pc .pr .pct{font-size:12px;color:var(--sale);font-weight:600;letter-spacing:.02em}
 .pc .bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
 .dots{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .dot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px var(--line2) inset,0 0 0 1px var(--bg) inset}
@@ -396,9 +383,12 @@ body.v-list #shop[hidden]{display:block!important}
 @media(hover:hover){.view .arr{opacity:0}.view:hover .arr{opacity:1}}
 .info .pcat{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .info h1{font-size:calc(clamp(30px,3.2vw,46px)*var(--hs,1)*var(--z-pdp,1));margin-top:8px}
-.info .price{font-size:calc(21px*var(--z-pdpp,1));font-weight:500;margin:16px 0 8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
-.info .price .now.is-sale{color:var(--sale)}
-.info .price s{color:var(--muted);font-size:16px;font-weight:400}
+/* Daraz-style product page price: DISCOUNTED price large on top, ORIGINAL price crossed out directly below with the % next to it */
+.info .price{font-size:calc(21px*var(--z-pdpp,1));font-weight:500;margin:16px 0 8px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-variant-numeric:tabular-nums}
+.info .price .now{line-height:1.15}
+.info .price .now.is-sale{color:var(--sale);font-size:1.45em;font-weight:600;letter-spacing:-.01em}
+.info .price .was{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:15px;line-height:1.3}
+.info .price s{color:var(--muted);font-size:15px;font-weight:400}
 .off{display:inline-block;background:var(--sale);color:#fff;font-size:11px;font-weight:600;letter-spacing:.1em;padding:5px 10px;border-radius:2px;vertical-align:middle}
 .pcamp{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:6px 0 4px;font-size:13px}
 .pcamp>b{letter-spacing:.06em;font-weight:500}
@@ -549,13 +539,19 @@ body:not(.ready) .hero *,body:not(.ready) .stage{animation-play-state:paused}
 .fl{width:100%;height:100%;display:grid;place-items:center;position:relative;animation:float 7s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-10px)}}
 .mv img{width:100%;height:100%;object-fit:contain}
-.wv{position:relative;width:100%;height:100%;background:none;opacity:0;transition:opacity .8s var(--ease)}
-.wv.ok{opacity:1}
+/* hero video (360 view). Default = a solid panel in the video's own background colour (#000 for a clip filmed on black),
+   painted from the very first frame: no fade, no white layer underneath, so loading / looping / seeking never flashes white.
+   Only the admin choices "Always remove the background" (key) and "Off" (none) use a transparent box. */
+.wv{position:relative;width:100%;height:100%;background:#000000;border-radius:var(--radius);overflow:hidden;contain:paint}
+.wv[data-mode="key"],.wv[data-mode="none"],.wv.native{background:transparent!important;border-radius:0;overflow:visible;contain:none}
+.wv[data-mode="key"]:not(.ok),.wv[data-mode="none"]:not(.ok){opacity:0}
 .wv video,.wv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;border:0;outline:0;display:block}
+.mv.first:has(.wv),.mv.in:has(.wv),.mv.out:has(.wv),.fl:has(>.wv){animation:none}   /* no opacity / transform animation on the video */
+.stage:has(.wv.panel) .media{transform:none;transition:none}
 .wv canvas{opacity:0}
 .wv.key canvas{opacity:1}
 .wv.key video{opacity:.01;pointer-events:none}
-.wv.panel video{border-radius:var(--radius)}
+.wv.panel video{border-radius:0}
 .wv.plain video{-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%)}
 .vdots{position:absolute;left:0;right:0;bottom:-4%;display:flex;justify-content:center;gap:8px;z-index:3}
 .vdots button{font-size:10px;letter-spacing:.12em;color:var(--muted);padding:7px 13px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
@@ -640,13 +636,14 @@ body:not(.ready) .hero *,body:not(.ready) .stage{animation-play-state:paused}
   .rail::-webkit-scrollbar{display:none}
   .rail>.pc{scroll-snap-align:start;display:block!important}
   .pc .bot{flex-direction:column;align-items:flex-start;gap:6px}
-  .hero .ctas .btn{flex:1;min-width:0;padding:0 14px}
+  .hero .ctas .btn{flex:1;min-width:0;padding:0 10px;letter-spacing:.1em;white-space:nowrap}   /* both CTAs on one line each, equal height */
   .stats{gap:22px}
   .toolbar{top:var(--hdr)}
   .fg{grid-template-columns:1fr 1fr}
   .collage{gap:8px}
 }
 @media(max-width:380px){.logo{font-size:22px;letter-spacing:.18em}.hero h1{font-size:40px}}
+@media(max-width:359px){.hero .ctas .btn{flex:1 1 100%}}   /* very small phones: stack the two CTAs full width instead of squeezing them */
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.hero h1 .w i,.hero p,.hero .ctas,.stats{opacity:1;transform:none}.wv{opacity:1}.loader{display:none}.mk{transform:none}}
 
 /* extra motion layers + banner (admin-controlled) */
@@ -728,10 +725,7 @@ section.banner{position:relative;height:var(--bh,60vh);min-height:240px;padding:
   <div class="sale" id="sale"></div>
   <section class="banner" id="banner" hidden><div class="bmedia" id="bmedia"></div><div class="btxt" id="btxt"></div></section>
 
-  <section class="hs" id="cats-sec" hidden><div class="wrap wide"><div class="hs-head rv"><h2 data-t="catTitle">Shop by Category</h2></div><div class="tiles" id="tiles"></div></div></section>
-  <section class="hs alt" id="ages-sec" hidden><div class="wrap wide"><div class="hs-head rv"><h2 data-t="ageTitle">Shop by Age</h2></div><div class="ages" id="ages"></div></div></section>
   <section class="hs" id="new-sec" hidden><div class="wrap wide"><div class="hs-head rv"><h2 data-t="newTitle">New Arrivals</h2><a class="lnk" href="#c/new" data-t="viewAll">VIEW ALL</a></div><div class="rail" id="newRail"></div></div></section>
-  <section class="hs" id="best-sec" hidden><div class="wrap wide"><div class="hs-head rv"><h2 data-t="bestTitle">Best Sellers</h2><a class="lnk" href="#c/best" data-t="viewAll">VIEW ALL</a></div><div class="rail" id="bestRail"></div></div></section>
 
   <section id="shop">
     <div class="wrap wide">
@@ -815,7 +809,7 @@ section.banner{position:relative;height:var(--bh,60vh);min-height:240px;padding:
    products and categories from their tables, live sale campaigns from storefront_campaigns(). */
 const D=window.RAAS_DEFAULTS, sbc=window.RAAS_SUPABASE||{};
 const sb=(sbc.url&&sbc.anonKey&&window.supabase)?window.supabase.createClient(sbc.url,sbc.anonKey):null;
-let CFG=window.RAAS_merge(D,{}),HERO_MEDIA={},SETTINGS={},PRODUCTS=[],CATS=[],REVIEWS=[],POP=new Map();
+let CFG=window.RAAS_merge(D,{}),HERO_MEDIA={},SETTINGS={},PRODUCTS=[],CATS=[],REVIEWS=[],POP=new Map(),BULK=[];
 /* sale campaigns: only LIVE ones come from the server. SRV_OFFSET = server clock - this browser's clock */
 let CAMPS=[],SRV_OFFSET=0,CAMP_NEXT=null,CAMP_PREVIEW=null,campTimer=null,campLoadedAt=0;
 const T=k=>CFG.text[k]??D.text[k]??k;
@@ -848,17 +842,19 @@ const mapProduct=p=>{
 async function loadData(){
   if(!sb)return;
   try{
-    const [c,cats,pr,rv,pop]=await Promise.all([
+    const [c,cats,pr,rv,pop,bk]=await Promise.all([
       sb.from("site_config").select("data").eq("id","main").maybeSingle(),
       sb.from("categories").select("*").eq("active",true).order("sort"),
       sb.from("products").select("*, product_colours(*), categories(slug)").eq("active",true).order("sort"),
       sb.from("reviews").select("*, products(id,name)").eq("approved",true).order("sort").order("created_at",{ascending:false}).limit(12),
       sb.rpc("product_popularity"),
+      sb.from("bulk_discounts").select("*").eq("active",true).order("created_at"),
       loadCampaigns(true)]);
     if(c.data&&c.data.data)CFG=window.RAAS_merge(D,c.data.data);
     CATS=cats.data||[]; const live=new Set(CATS.map(x=>x.slug)); PRODUCTS=(pr.data||[]).map(mapProduct).filter(p=>p.category&&live.has(p.category));
     REVIEWS=rv.error?[]:(rv.data||[]);
     POP=new Map((pop.error?[]:(pop.data||[])).map((id,i)=>[id,i]));
+    BULK=bk&&!bk.error&&Array.isArray(bk.data)?bk.data.filter(b=>b&&b.active!==false):[];   // no table yet (migration not run) = no all-products discount, exactly like the server
   }catch(e){console.warn("RAAS: could not load store data",e)}
 }
 /* live campaigns + the server clock. Never trusts the visitor's clock: the page refreshes the campaigns
@@ -899,8 +895,11 @@ const star='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.6 5.3 
 const svgArrow=d=>`<svg class="ic" viewBox="0 0 24 24"><path d="${d?"M9 5l7 7-7 7":"M15 5l-7 7 7 7"}"/></svg>`;
 
 /* ---------- prices: ONE rule, identical to raas_best_price() on the server ----------
-   lowest of: the product's own discount, the old store-wide sale, every LIVE campaign covering the product.
-   Discounts never add up. Equal price: the campaign (highest priority first) gets the label. */
+   lowest of: the product's own discount, the old store-wide sale, the all-products (bulk) discount, every LIVE campaign.
+   All-products discount vs the product's own discount (Admin > Products > All-products discount, "rule"):
+     skip  (default) a product with its OWN discount keeps it: the single-product discount overrides the all-products one
+     best  the lower of the two prices      stack  the all-products discount is taken off the product's own price
+   Discounts never add up otherwise. Equal price: the campaign (highest priority first) gets the label. */
 const pctPrice=(price,pct)=>Math.round(price*(100-pct)/100);
 function liveCamps(){const n=srvNow();return CAMP_PREVIEW?CAMPS:CAMPS.filter(c=>Date.parse(c.starts_at)<=n&&Date.parse(c.ends_at)>n)}
 const covers=(c,p)=>c.scope==="all"||(c.scope==="products"&&(c.product_ids||[]).includes(p.id))||(c.scope==="categories"&&(c.category_ids||[]).includes(p.categoryId));
@@ -911,6 +910,13 @@ function deal(p){
   else if(d&&(!d.startsAt||Date.parse(d.startsAt)<=n)&&(!d.endsAt||Date.parse(d.endsAt)>n)){own=d.type==="percent"?pctPrice(p.price,d.value):Math.max(0,p.price-d.value);end=d.endsAt||null}
   let best=own,camp=null;if(own<p.price)src="product";else end=null;
   if(s&&s.percent&&(!s.endsAt||Date.parse(s.endsAt)>n)){const cp=pctPrice(p.price,s.percent);if(cp<best){best=cp;src="store_sale";end=s.endsAt}}
+  BULK.forEach(b=>{
+    if(!(b.scope==="all"||(b.scope==="categories"&&(b.category_ids||[]).includes(p.categoryId))))return;
+    if(b.rule==="skip"&&own<p.price)return;
+    const base=b.rule==="stack"&&own<p.price?own:p.price,fixed=b.discount_type==="fixed";
+    const v=fixed?num(b.amount):num(b.percent);if(!(v>0))return;
+    const cp=fixed?base-v:pctPrice(base,v);
+    if(cp>=1&&cp<p.price&&cp<best){best=cp;src="bulk";end=null}});
   liveCamps().forEach(c=>{if(!covers(c,p))return;const cp=c.discount_type==="percent"?pctPrice(p.price,+c.discount_value):p.price-(+c.discount_value);
     if(cp>=1&&cp<p.price&&(cp<best||(cp===best&&src!=="campaign"))){best=cp;src="campaign";camp=c;end=c.show_countdown?c.ends_at:null}});
   return {unit:best,src,camp,end};
@@ -921,6 +927,11 @@ const pctOff=p=>{const e=eff(p);return p.price&&e!=null&&e<p.price?Math.round((p
 /* the "% OFF" label is always worked out from the real original and discounted prices */
 const off=p=>{const n=pctOff(p);return n>0?T("pctOff").replace("{n}",n):(eff(p)!=null&&p.price!=null&&eff(p)<p.price?T("saleBadge"):"")};
 const priceHTML=p=>{const e=eff(p);return p.price!=null&&e<p.price?`<span class="now is-sale">${money(e)}</span><s>${money(p.price)}</s>`:`<span class="now">${money(p.price)}</span>`};
+/* Daraz-style price block: final (discounted) price first and large, then the original price crossed out with the
+   discount next to it. Product cards: .pr (small), product page: .price (large). No discount = only the price. */
+const darazHTML=p=>{const e=eff(p),n=pctOff(p),o=off(p);
+  if(!(p.price!=null&&e!=null&&e<p.price))return `<span class="now">${money(p.price)}</span>`;
+  return `<span class="now is-sale">${money(e)}</span><span class="was"><s>${money(p.price)}</s>${o?`<span class="pct">${esc(n?"-"+n+"%":o)}</span>`:""}</span>`};
 const cdnHTML=(end,sm)=>`<div class="cdn${sm?" sm":""}" data-end="${esc(end)}" role="timer">${[T("days"),T("hours"),T("min"),T("sec")].map(x=>`<div><b>00</b><small>${x}</small></div>`).join("")}</div>`;
 function tick(){
   let ended=false;
@@ -1009,13 +1020,12 @@ function drawAnnounce(){
 
 /* ---------- navigation: dropdown + mobile drawer ---------- */
 function shopLinks(){
-  const P=PRODUCTS,ages=AGES().map((g,i)=>({g,i})).filter(({g})=>P.some(p=>inAge(g,p)));
+  const P=PRODUCTS;
   const genders=["boys","girls"].filter(g=>P.some(p=>genderOk(g,p)));
   const cols=[];
-  cols.push([T("navShop"),[[ "#c/all",T("allProducts")],...(P.some(p=>p.isNew)||P.length?[["#c/new",T("newTitle")]]:[]),...(bestList().length?[["#c/best",T("bestTitle")]]:[]),...(saleList().length?[["#c/sale",T("sale"),"is-sale"]]:[])]]);
+  cols.push([T("navShop"),[[ "#c/all",T("allProducts")],...(P.some(p=>p.isNew)||P.length?[["#c/new",T("newTitle")]]:[]),...(saleList().length?[["#c/sale",T("sale"),"is-sale"]]:[])]]);
   if(genders.length)cols.push([T("fGender"),genders.map(g=>["#c/"+g,T(g)])]);
   if(CATS.length>1)cols.push([T("fCat"),CATS.filter(c=>P.some(p=>p.category===c.slug)).map(c=>["#c/cat/"+encodeURIComponent(c.slug),esc(c.name)])]);
-  if(ages.length)cols.push([T("ageTitle"),ages.map(({g,i})=>["#c/age/"+i,esc(g.label)])]);
   return cols;
 }
 function drawNav(){
@@ -1034,31 +1044,11 @@ function newList(){const f=PRODUCTS.filter(p=>p.isNew);return (f.length?f:[...PR
 function bestList(){const f=PRODUCTS.filter(p=>p.bestSeller);if(f.length)return f.sort((a,b)=>(POP.get(a.id)??1e9)-(POP.get(b.id)??1e9));
   return PRODUCTS.filter(p=>POP.has(p.id)).sort((a,b)=>POP.get(a.id)-POP.get(b.id))}
 function saleList(slug){return PRODUCTS.filter(p=>{const d=deal(p);return d.src==="campaign"&&(!slug||d.camp.slug===slug)})}
-function tileTarget(t){t=String(t||"all");
-  if(t.startsWith("cat:")){const s=t.slice(4);return {href:"#c/cat/"+encodeURIComponent(s),list:PRODUCTS.filter(p=>p.category===s),name:catName(s)}}
-  if(t.startsWith("age:")){const g=AGES()[+t.slice(4)];return g?{href:"#c/age/"+t.slice(4),list:PRODUCTS.filter(p=>inAge(g,p)),name:g.label}:null}
-  if(t==="boys"||t==="girls")return {href:"#c/"+t,list:PRODUCTS.filter(p=>genderOk(t,p)),name:T(t)};
-  if(t==="new")return {href:"#c/new",list:newList(),name:T("newTitle")};
-  if(t==="best")return {href:"#c/best",list:bestList(),name:T("bestTitle")};
-  if(t==="sale")return {href:"#c/sale",list:saleList(),name:T("sale")};
-  return {href:"#c/all",list:PRODUCTS,name:T("allProducts")}}
-function tilesData(){
-  const cfg=(CFG.catTiles||[]).filter(x=>x&&(x.label||x.target)&&x.target!=="new");   // New Arrivals is not a category tile
-  if(cfg.length)return cfg.map(x=>({...tileTarget(x.target),label:x.label,image:x.image})).filter(x=>x.href&&x.list);
-  const out=CATS.map(c=>({...tileTarget("cat:"+c.slug),label:c.name,image:c.image})).filter(x=>x.list.length);
-  ["girls","boys"].forEach(g=>{const t=tileTarget(g);if(t.list.length)out.push({...t,label:t.name})});
-  return out}
-function firstImg(list){for(const p of list){const a=allImgs(p);if(a[0])return a[0]}return ""}
+/* "Shop by Category", "Shop by Age" and "Best Sellers" are no longer homepage sections (removed Dec 2026).
+   Old links to #c/best and #c/age/<n> still open a normal product listing, so nothing breaks. */
 function drawHome(){
-  const tiles=tilesData();
-  $("#tiles").innerHTML=tiles.map(t=>{const img=t.image||firstImg(t.list);return `<a class="tile rv" href="${t.href}"><div class="ti">${img?`<img src="${esc(img)}" alt="${esc(t.label)}" loading="lazy" decoding="async">`:`<div class="ph">${esc(t.label)}</div>`}</div><div class="tn"><span>${esc(t.label)}</span><small>${t.list.length}</small></div></a>`}).join("");
-  $("#cats-sec").dataset.empty=tiles.length?"":"1";
-  const ages=AGES().map((g,i)=>({g,i,n:PRODUCTS.filter(p=>inAge(g,p)).length})).filter(x=>x.n);
-  $("#ages").innerHTML=ages.map(({g,i,n})=>`<a class="age rv${g.image?" im":""}" href="#c/age/${i}">${g.image?`<img src="${esc(g.image)}" alt="" loading="lazy">`:""}<b>${esc(g.label)}</b><small>${n} ${n===1?"style":"styles"}</small></a>`).join("");
-  $("#ages-sec").dataset.empty=ages.length?"":"1";
-  const nl=newList(),bl=bestList();
+  const nl=newList();
   $("#newRail").innerHTML=nl.slice(0,10).map(cardHTML).join("");$("#new-sec").dataset.empty=nl.length?"":"1";
-  $("#bestRail").innerHTML=bl.slice(0,10).map(cardHTML).join("");$("#best-sec").dataset.empty=bl.length?"":"1";
   const why=(CFG.why||[]).filter(x=>x&&x.title);
   $("#why").innerHTML=why.map(x=>`<div class="rv"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[x.icon]||IC.heart}</svg><h3>${esc(x.title)}</h3>${x.text?`<p>${esc(x.text)}</p>`:""}</div>`).join("");$("#why-sec").dataset.empty=why.length?"":"1";
   $("#revs").innerHTML=REVIEWS.map(r=>{const p=r.products&&PRODUCTS.find(x=>x.id===r.products.id);
@@ -1081,7 +1071,7 @@ function cardHTML(p,i){
       ${tags?`<div class="tags">${tags}</div>`:""}${p.video?`<span class="hint">${T("video")}</span>`:""}
       <button class="qv" type="button" data-qv="${p.id}">${esc(T("quickView"))}</button></div>
     <h3><a href="#p/${p.id}" data-open="${p.id}">${p.name}</a></h3><div class="cat">${esc(catName(p.category))}</div>
-    <div class="pr">${priceHTML(p)}${pctOff(p)?`<span class="pct">−${pctOff(p)}%</span>`:""}</div>
+    <div class="pr">${darazHTML(p)}</div>
     <div class="bot"><div class="dots" aria-label="${n} colours">${p.colours.slice(0,5).map(x=>`<i class="dot" style="background:${x.hex}" title="${x.name}"></i>`).join("")}${n>5?`<small>+${n-5}</small>`:""}</div><span class="av${ok?"":" out"}">${ok?T("inStock"):T("outStock")}</span></div></div>`}
 
 /* ---------- listing: views, filters, sorting ---------- */
@@ -1268,6 +1258,13 @@ function closeProduct(fromRoute){
 $("#qvshade").onclick=()=>closeProduct();
 function sizeChart(p){const sg=CFG.sizeGuide||{};return (sg.charts||[]).find(c=>c&&String(c.table||"").includes("|")&&String(c.table).trim().split("\n").length>1&&(!c.target||c.target==="all"||c.target==="cat:"+p.category))}
 function renderProduct(){
+  const oldV=mode==="video"?document.querySelector("#view video"):null,oldPlaying=oldV&&!oldV.paused;
+  renderProduct0();
+  /* a redraw (e.g. a sale starting) must not restart the product video: put the same, already loaded <video> back */
+  const nv=oldV&&document.querySelector("#view video");
+  if(nv&&nv.getAttribute("src")===oldV.getAttribute("src")){nv.replaceWith(oldV);if(oldPlaying){const pr=oldV.play();if(pr&&pr.catch)pr.catch(()=>{})}}
+}
+function renderProduct0(){
   const p=cur,f=viewFrames(),ok=colPick?sel.inStock:p.colours.some(c=>c.inStock),on=c=>colPick&&c===sel,d=deal(p),o=off(p);
   if(idx>=f.length)idx=0;
   const fab=p.specs.find(s=>/fabric|material/i.test(s.k)),chart=sizeChart(p);
@@ -1276,7 +1273,7 @@ function renderProduct(){
     <div class="thumbs">${f.length>1?f.map((im,i)=>`<button data-th="${i}" class="${i===idx&&mode==='photos'?'on':''}" aria-label="Photo ${i+1}">${frameHTML(im,i,sel.hex)}</button>`).join(""):""}
       ${p.video?`<button data-th="v" class="${mode==='video'?'on':''}" style="display:grid;place-items:center;background:#000;color:#fff;font-size:11px">▶ ${T("video")}</button>`:""}</div>
     <div class="view" id="view">
-      ${mode==="video"&&p.video?`<video src="${esc(p.video)}" controls autoplay muted loop playsinline></video>`:
+      ${mode==="video"&&p.video?`<video src="${esc(p.video)}" controls autoplay muted loop playsinline preload="auto" disablepictureinpicture></video>`:
         f.map((im,i)=>`<div class="layer" data-l="${i}" style="opacity:${i===idx?1:0}">${frameHTML(im,i,sel.hex,i===0)}</div>`).join("")+
         (f.length>1?`<button class="arr l" data-nav="-1" aria-label="${esc(T("prevImg"))}">${svgArrow(0)}</button><button class="arr r" data-nav="1" aria-label="${esc(T("nextImg"))}">${svgArrow(1)}</button>`:"")+
         `<div class="vbar"><span>${f.length>1?`<span class="pill" id="cnt2">${idx+1} / ${f.length}</span>`:""}</span><span><button class="pill" id="zbtn">${T("zoom")}</button></span></div>`}
@@ -1285,7 +1282,7 @@ function renderProduct(){
   <div class="info">
     <div class="pcat">${esc(catName(p.category))}${p.gender&&p.gender!=="unisex"?" · "+esc(T(p.gender)):""}</div>
     <h1>${p.name}</h1>
-    <div class="price">${priceHTML(p)}${o?`<span class="off">${esc(o)}</span>`:""}</div>
+    <div class="price">${darazHTML(p).replace('<span class="pct">','<span class="off">')}</div>
     ${d.camp?`<div class="pcamp"><b>${esc(d.camp.badge_text||d.camp.name)}</b>${d.end?`<span class="mut" style="color:var(--muted)">${esc(T("saleEnds"))}</span>${cdnHTML(d.end,true)}`:""}</div>`:d.end?`<div class="pcd"><small>${T("offerEnds")}</small>${cdnHTML(d.end,true)}</div>`:""}
     <span class="badge ${ok?'':'out'}">${ok?T("inStock"):T("outStock")}</span>${p.sku?`<span style="margin-left:12px;font-size:12px;color:var(--muted)">SKU: ${p.sku}</span>`:""}
     <p class="pdesc">${p.description||""}</p>
@@ -1573,7 +1570,7 @@ function mvHTML(v){
   if(v.kind==="products"){const ps=heroPicks();
     return `<div class="fl">${ps.length?`<div class="collage n${ps.length}">${ps.map(({p,im},i)=>`<a href="#p/${p.id}" data-open="${p.id}"><img src="${esc(im)}" alt="${p.name}" ${i?'loading="lazy"':'fetchpriority="high"'} decoding="async"><span>${p.name}</span></a>`).join("")}</div>`:`<div class="hempty">${esc(CFG.brand.name||"RAAS")}</div>`}</div>`}
   const inner=v.kind==="3d"?`<div class="card3d">${hero3d()}</div>`
-    :v.kind==="video"?`<video src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:""} muted loop playsinline preload="metadata" ${RM.matches?"":"autoplay"}></video>`
+    :v.kind==="video"?`<video src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:""} muted loop playsinline preload="auto" disablepictureinpicture style="background:#000" ${RM.matches?"":"autoplay"}></video>`
     :`<img src="${esc(v.src)}" alt="RAAS ${esc(v.label||"")}" decoding="async" fetchpriority="high">`;
   return `<div class="fl">${inner}</div>`;
 }
@@ -1591,7 +1588,7 @@ function goView(i){
   $$("#vdots button").forEach((b,k)=>b.classList.toggle("on",k===n));
 }
 $("#vdots").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b){clearInterval(vTimer);goView(+b.dataset.v)}});
-mq.addEventListener("change",buildMedia);
+mq.addEventListener("change",()=>buildMedia());   // late-bound: the version in raas-extras.js keeps a playing video
 const st=$("#stage");
 st.addEventListener("pointermove",e=>{if(CFG.motion.parallax===false)return;const r=st.getBoundingClientRect();st.style.setProperty("--px",((e.clientX-r.left)/r.width-.5).toFixed(3));st.style.setProperty("--py",((e.clientY-r.top)/r.height-.5).toFixed(3))});
 st.addEventListener("pointerleave",()=>{st.style.setProperty("--px",0);st.style.setProperty("--py",0)});
@@ -1641,7 +1638,7 @@ function applyTexts(){
 }
 /* homepage order + visibility (Admin > Website > Homepage sections). Sections without real content stay hidden. */
 function applySections(onlyVisibility){
-  const map={categories:$("#cats-sec"),ages:$("#ages-sec"),newArrivals:$("#new-sec"),bestSellers:$("#best-sec"),why:$("#why-sec"),reviews:$("#reviews-sec"),instagram:$("#insta-sec"),newsletter:$("#news-sec"),
+  const map={newArrivals:$("#new-sec"),why:$("#why-sec"),reviews:$("#reviews-sec"),instagram:$("#insta-sec"),newsletter:$("#news-sec"),
     ticker:$(".ticker"),sale:$("#sale"),banner:$("#banner"),shop:$("#shop"),about:$("#about")},main=$("#top");
   const seen=new Set();
   (CFG.sections||[]).forEach(x=>{const el=map[x.id];if(!el)return;seen.add(x.id);if(!onlyVisibility)main.appendChild(el);el.hidden=!x.show||el.dataset.empty==="1"});
