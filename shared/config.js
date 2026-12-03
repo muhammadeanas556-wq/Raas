@@ -3,8 +3,8 @@
    site_config) are merged over these defaults, so a missing value never breaks the site. */
 (function(){
 const D={
-  /* the 4 simple website colours + fonts. Defaults: premium black & white, warm neutral sections, elegant serif headings. */
-  look:{bg:"#ffffff",section:"#f6f3ef",text:"#111111",accent:"#111111",headFont:"Cormorant Garamond",bodyFont:"Jost",radius:4},
+  /* the 4 simple website colours + fonts. Defaults: luxury black & white (#000 / #fff, neutral greys #f5f5f5 #111 #666), elegant serif headings. */
+  look:{bg:"#ffffff",section:"#f5f5f5",text:"#111111",accent:"#000000",headFont:"Cormorant Garamond",bodyFont:"Jost",radius:4},
   brand:{name:"RAAS",logoUrl:"",logoHeight:30,footerLogoUrl:"",footerLogoHeight:26},
   theme:{primary:"#000000",secondary:"#ffffff",bg:"#ffffff",text:"#0a0a0a",btn:"#000000",btnText:"#ffffff",header:"#ffffff",footer:"#000000",accent:"#000000",
          headFont:"Cormorant Garamond",bodyFont:"Inter",headSize:100,bodySize:15,radius:0,spacing:100,columns:4},
@@ -16,13 +16,13 @@ const D={
   motion:{loader:false,loaderText:"RAAS",loaderImage:"",loaderMs:1200,reveal:true,mask:true,cardReveal:false,cursor:false,magnetic:false,shine:false,float:false,parallax:false,glow:false,ticker:true,speed:1},
   ticker:{words:["New Arrivals","Tracksuits","Frock Sets","Hoodies","Everyday Essentials"]},
   /* homepage order. The sale campaign banner is always shown at the very top while a campaign is live (Admin > Sale & Campaigns). */
-  sections:[{id:"categories",show:true},{id:"ages",show:true},{id:"newArrivals",show:true},{id:"bestSellers",show:true},{id:"sale",show:true},{id:"shop",show:true},
+  sections:[{id:"categories",show:true},{id:"ages",show:true},{id:"newArrivals",show:false},{id:"bestSellers",show:true},{id:"sale",show:true},{id:"shop",show:true},
     {id:"why",show:true},{id:"reviews",show:true},{id:"instagram",show:true},{id:"about",show:true},{id:"newsletter",show:true},{id:"ticker",show:false},{id:"banner",show:false}],
   /* Shop by Category tiles. Empty = made automatically from your visible categories (+ Boys / Girls / New Arrivals when products have them).
      target: all | new | best | sale | boys | girls | cat:<category slug> | age:<number of the age group, 0 = first> */
   catTiles:[],
   /* Shop by Age: a product is shown in a group when one of its "Age Group / Kids Size" values falls inside from..to (years). */
-  ageGroups:[{label:"0–2 Years",from:0,to:2,image:""},{label:"2–4 Years",from:2,to:4,image:""},{label:"4–6 Years",from:4,to:6,image:""},{label:"6–8 Years",from:6,to:8,image:""},{label:"8–12 Years",from:8,to:12,image:""}],
+  ageGroups:[{label:"0–2 Years",from:0,to:2,image:""},{label:"4–6 Years",from:4,to:6,image:""},{label:"6–8 Years",from:6,to:8,image:""},{label:"8–12 Years",from:8,to:12,image:""}],
   /* Why Choose RAAS: list ONLY what RAAS really offers. icon: quality | fabric | style | delivery | cod | secure | returns | heart */
   why:[{icon:"quality",title:"Quality Clothing",text:"Pieces chosen for quality, neat finishing and lasting wear."},
        {icon:"fabric",title:"Comfortable Fabrics",text:"Soft, comfortable fabrics made for busy little days."},
@@ -133,6 +133,30 @@ const S=[
  {id:"footer",title:"Footer",fields:[{k:"footer.about",l:"Footer text",t:"textarea"}]},
  {id:"text",title:"All website texts",fields:Object.keys(D.text).map(k=>({k:"text."+k,l:k.replace(/([A-Z])/g," $1").toLowerCase(),t:"text"}))}
 ];
+/* One-time layout update (Dec 2026), applied to the saved settings when they are loaded:
+   - "2–4 Years" removed from Shop by Age (tiles that pointed to a later age group are re-numbered)
+   - "New Arrivals" removed from Shop by Category and the New Arrivals product row switched off
+   - black & white theme: coloured website colours / text colours become their black-white-grey equivalent
+   It runs only on settings saved before this update (no "rev" yet). The next Publish saves rev:2, so afterwards
+   everything stays editable in the admin (you can add an age group or switch a section on again). */
+D.rev=2;
+const hx=c=>/^#[0-9a-f]{6}$/i.test(c||"")?[1,3,5].map(i=>parseInt(c.substr(i,2),16)):null;
+const isGrey=c=>{const v=hx(c);return !v||Math.max(...v)-Math.min(...v)<=3};
+const toGrey=c=>{const v=hx(c);if(!v)return c;const y=Math.round(.2126*v[0]+.7152*v[1]+.0722*v[2]).toString(16).padStart(2,"0");return "#"+y+y+y};
+function upgrade(b){
+  if(!b||typeof b!=="object"||+b.rev>=2)return b;
+  b=JSON.parse(JSON.stringify(b));
+  if(Array.isArray(b.ageGroups)){
+    const gone=b.ageGroups.findIndex(g=>g&&+g.from===2&&+g.to===4);
+    if(gone>=0){b.ageGroups.splice(gone,1);
+      if(Array.isArray(b.catTiles))b.catTiles=b.catTiles.filter(t=>!(t&&t.target==="age:"+gone)).map(t=>{const m=t&&/^age:(\d+)$/.exec(t.target||"");return m&&+m[1]>gone?{...t,target:"age:"+(+m[1]-1)}:t})}
+  }
+  if(Array.isArray(b.catTiles))b.catTiles=b.catTiles.filter(t=>!(t&&t.target==="new"));
+  if(Array.isArray(b.sections))b.sections=b.sections.map(x=>x&&x.id==="newArrivals"?{...x,show:false}:x);
+  if(b.look&&typeof b.look==="object"){const L=b.look;["bg","section","text","accent"].forEach(k=>{if(L[k]!=null&&!isGrey(L[k]))L[k]=D.look[k]})}
+  const st=b.ext&&b.ext.styles;if(st&&typeof st==="object")Object.values(st).forEach(x=>{if(x&&x.color&&!isGrey(x.color))x.color=toGrey(x.color)});
+  b.rev=2;return b;
+}
 window.RAAS_DEFAULTS=D;window.RAAS_SCHEMA=S;
-window.RAAS_merge=(a,b)=>{if(b&&Array.isArray(b.sections))b={...b,sections:b.sections.map(x=>x&&x.id==="wallets"?{...x,id:"shop"}:x)};const o=merge(a,b);if(a===D&&o.sections)D.sections.forEach(d=>{if(!o.sections.some(x=>x.id===d.id))o.sections.push({...d})});return o};
+window.RAAS_merge=(a,b)=>{if(a===D)b=upgrade(b);if(b&&Array.isArray(b.sections))b={...b,sections:b.sections.map(x=>x&&x.id==="wallets"?{...x,id:"shop"}:x)};const o=merge(a,b);if(a===D&&o.sections)D.sections.forEach(d=>{if(!o.sections.some(x=>x.id===d.id))o.sections.push({...d})});return o};
 })();

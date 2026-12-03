@@ -46,7 +46,8 @@ const PICK_ORDER=["homeTitles","heroBtn","navHome","navShop","navAbout","navCont
 
 const EXT_DEFAULTS={
   /* bgMode: auto = detect transparency / solid background automatically, none = show the file exactly as it is,
-     key = always remove the solid background colour. tolerance = how strongly the background colour is removed.
+     key = always remove the solid background colour, panel = never remove it: show the video on a panel of its own
+     background colour (safest for dark clothes filmed on black). tolerance = how strongly the background colour is removed.
      hevc = optional transparent HEVC (.mov/.mp4) copy for Safari / iPhone, which cannot show WebM transparency. */
   wallet:{enabled:true,autoplay:true,loop:true,speed:1,bgMode:"auto",tolerance:18,hevc:""},
   styles:{},
@@ -138,6 +139,136 @@ window.RAAS_analyzeVideo=analyzeVideo;
 
 window.RAAS_ELEMENTS=EL;window.RAAS_EXT_DEFAULTS=EXT_DEFAULTS;window.RAAS_extMerge=mergeExt;window.RAAS_genCSS=genCSS;
 
+/* ---------- hero video renderer (used by the storefront AND by the admin "On the website" preview) ----------
+   - real alpha video (WebM VP9 alpha / HEVC alpha): the <video> itself is shown, its transparency is kept.
+   - solid background (e.g. MP4, which can never carry transparency): every frame is drawn on a WebGL canvas.
+     The background is found by a flood fill from the frame edge using a TIGHT threshold that is measured from the
+     video's own background noise, so dark fabric is never mistaken for background. Inside the garment the picture is
+     fully opaque and shows the video's own colours (nothing of the page shines through, so nothing is bleached).
+     Only the thin outline is blended (anti-aliased), with the background colour un-mixed from those edge pixels.
+   - panel: no removal; the video is shown on a panel of its own background colour (safe fallback).
+   Why the old version washed the garment out: it treated every pixel within ~25% of black as "background"
+   (threshold 64/255) and made it transparent. A black / charcoal suit is mostly darker than that, so the flood fill ran
+   straight into the fabric and the white page showed through: only the bright highlights were left. */
+const VS="attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
+const FS="precision mediump float;varying vec2 u;uniform sampler2D v;uniform sampler2D m;uniform vec3 k;uniform float t;uniform float s;uniform float dk;"+
+  "void main(){vec4 c=texture2D(v,u);float ca=smoothstep(t,t+s,distance(c.rgb,k));"+
+  "float fg=1.-texture2D(m,u).r;"+                                                   // 1 = garment, 0 = background, smooth across the outline
+  "float a=mix(max(smoothstep(.6,.95,fg),ca*smoothstep(.05,.5,fg)),ca,dk);"+         // garment = exactly opaque; outline = by colour
+  "vec3 f=(a>.02&&a<.999)?clamp((c.rgb-k*(1.-a))/a,0.,1.):c.rgb;gl_FragColor=vec4(f*a,a);}";
+function makeGL(cv){
+  const gl=cv.getContext("webgl",{premultipliedAlpha:true,alpha:true,antialias:false,preserveDrawingBuffer:false});if(!gl)return null;
+  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  const tex=i=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);
+    [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p[0],p[1]));return t};
+  const tv=tex(0),tm=tex(1);gl.uniform1i(gl.getUniformLocation(pr,"v"),0);gl.uniform1i(gl.getUniformLocation(pr,"m"),1);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.clearColor(0,0,0,0);
+  return {gl,tv,tm,uk:gl.getUniformLocation(pr,"k"),ut:gl.getUniformLocation(pr,"t"),us:gl.getUniformLocation(pr,"s"),ud:gl.getUniformLocation(pr,"dk")};
+}
+/* binary dilation with a (2r+1)x(2r+1) square, separable: dst[i]=1 when any src pixel within r is 1 */
+function dilate(src,dst,tmp,w,h,r){
+  for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++){let v=0;for(let k=Math.max(0,x-r),e=Math.min(w-1,x+r);k<=e;k++)if(src[o+k]){v=1;break}tmp[o+x]=v}}
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++){let v=0;for(let k=Math.max(0,y-r),e=Math.min(h-1,y+r);k<=e;k++)if(tmp[k*w+x]){v=1;break}dst[y*w+x]=v}
+}
+function initWallet(box){
+  if(box._on)return;box._on=1;
+  const v=box.querySelector("video"),cv=box.querySelector("canvas"),wantAuto=box.dataset.auto==="1";
+  let mode=box.dataset.mode||"auto",G=null,key=null,dark=false,mw=0,mh=0,sx=null,sctx=null,fr=null,fctx=null,mask=null,bg=null,near=null,q=null,t1=null,t2=null,decided=false,lim=16,first=true;
+  const tol=Math.min(60,Math.max(2,+box.dataset.tol||18));
+  const set=st=>{box.classList.remove("native","key","plain","panel");box.classList.add(st);box.classList.add("ok")};
+  const panel=()=>{if(key)v.style.background=hex2(key);set("panel")};
+  if(mode==="none"){set("native");decided=true}
+  const failsafe=setTimeout(()=>{if(!decided){decided=true;set(mode==="panel"?"panel":"plain")}},7000);
+  function decide(){
+    if(decided||v.readyState<2)return;
+    if(box.dataset.nocors==="1"){decided=true;clearTimeout(failsafe);set(mode==="panel"?"panel":"plain");return}
+    let r;try{const c=document.createElement("canvas");c.width=c.height=96;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(v,0,0,96,96);r=edgeStats(x.getImageData(0,0,96,96).data,96,96)}
+    catch(e){r={kind:"blocked"}}
+    decided=true;clearTimeout(failsafe);
+    if(r.kind==="alpha"&&mode!=="key"){set("native");return}
+    if(r.kind==="blocked"||!r.key){set(mode==="panel"?"panel":"plain");return}
+    key=r.key;
+    if(mode==="panel"){panel();return}
+    if(r.kind==="scene"&&mode!=="key"){set("plain");return}
+    startKey();
+  }
+  function startKey(){
+    try{G=makeGL(cv)}catch(e){console.warn("RAAS hero video: WebGL unavailable",e);G=null}
+    if(!G){panel();return}
+    const vw=v.videoWidth||720,vh=v.videoHeight||720,sc=Math.min(1,1600/Math.max(vw,vh));
+    cv.width=Math.round(vw*sc);cv.height=Math.round(vh*sc);G.gl.viewport(0,0,cv.width,cv.height);
+    fr=document.createElement("canvas");fr.width=cv.width;fr.height=cv.height;fctx=fr.getContext("2d");   // one frozen frame feeds BOTH the mask and the picture
+    const ms=Math.min(1,400/Math.max(vw,vh));mw=Math.max(16,Math.round(vw*ms));mh=Math.max(16,Math.round(vh*ms));
+    sx=document.createElement("canvas");sx.width=mw;sx.height=mh;sctx=sx.getContext("2d",{willReadFrequently:true});
+    const n=mw*mh;mask=new Uint8Array(n);bg=new Uint8Array(n);near=new Uint8Array(n);q=new Int32Array(n);t1=new Uint8Array(n);t2=new Uint8Array(n);
+    /* Dark video background + dark website background: black melts into the page colour, so a per-colour blend is used. */
+    const pc=box.dataset.page||getComputedStyle(document.documentElement).getPropertyValue("--bg")||"",pb=/#([0-9a-f]{6})/i.exec(pc),pn=pb?parseInt(pb[1],16):0;
+    const pageL=pb?(.2126*(pn>>16)+.7152*(pn>>8&255)+.0722*(pn&255))/255:1;
+    dark=Math.max(key[0],key[1],key[2])<=48&&pageL<.25;
+    G.gl.uniform3f(G.uk,key[0]/255,key[1]/255,key[2]/255);G.gl.uniform1f(G.ud,dark?1:0);
+    if(dark){G.gl.uniform1f(G.ut,.03);G.gl.uniform1f(G.us,.06+tol/500);mask.fill(255);upMask()}
+    draw();
+    if(!G)return;
+    if(!dark&&box.dataset.mode!=="key"){            // safe fallback: the removal would leave (almost) nothing, or nothing to remove
+      let f=0;for(let i=0;i<mask.length;i++)if(mask[i]<128)f++;f/=mask.length;
+      if(f<.02){G=null;panel();return}
+      if(f>.985){G=null;set("plain");return}
+    }
+    set("key");loop();
+  }
+  /* background noise of THIS video: how far real background pixels at the frame edge stray from the key colour */
+  function measure(d){
+    const ds=[],add=i=>{const j=i*4,x=Math.hypot(d[j]-key[0],d[j+1]-key[1],d[j+2]-key[2]);if(x<60)ds.push(x)};
+    for(let x=0;x<mw;x++){add(x);add(mw+x);add((mh-1)*mw+x);add((mh-2)*mw+x)}for(let y=2;y<mh-2;y++){add(y*mw);add(y*mw+1);add(y*mw+mw-1);add(y*mw+mw-2)}
+    ds.sort((a,b)=>a-b);const p95=ds.length?ds[Math.floor(ds.length*.95)]:4;
+    lim=Math.min(70,Math.max(6,p95+3+tol*.5));     // default strength 18 -> about 12-18 levels above the background noise
+    G.gl.uniform1f(G.ut,lim/255);G.gl.uniform1f(G.us,Math.max(10,lim)/255);
+  }
+  function buildMask(){
+    sctx.clearRect(0,0,mw,mh);sctx.drawImage(fr,0,0,mw,mh);const d=sctx.getImageData(0,0,mw,mh).data,n=mw*mh;
+    if(first)measure(d);
+    const l2=lim*lim;
+    for(let i=0,j=0;i<n;i++,j+=4){const a=d[j]-key[0],b=d[j+1]-key[1],c=d[j+2]-key[2];near[i]=a*a+b*b+c*c<l2?1:0}
+    /* background = near-key pixels CONNECTED to the frame edge (dark parts enclosed by the garment are kept) */
+    bg.fill(0);let h=0,t=0;const push=i=>{if(near[i]&&!bg[i]){bg[i]=1;q[t++]=i}};
+    for(let x=0;x<mw;x++){push(x);push((mh-1)*mw+x)}for(let y=0;y<mh;y++){push(y*mw);push(y*mw+mw-1)}
+    while(h<t){const i=q[h++],x=i%mw;if(x>0)push(i-1);if(x<mw-1)push(i+1);if(i>=mw)push(i-mw);if(i<n-mw)push(i+mw)}
+    /* close small notches that a black shadow on the outline would cut into the garment:
+       garment grown by R then shrunk by R (background is never added, only tiny gaps are filled) */
+    const R=Math.max(1,Math.round(Math.max(mw,mh)/220));
+    for(let i=0;i<n;i++)t2[i]=bg[i]?0:1;
+    dilate(t2,near,t1,mw,mh,R);                     // near = garment grown
+    for(let i=0;i<n;i++)t2[i]=near[i]?0:1;
+    dilate(t2,near,t1,mw,mh,R);                     // near = background of the closed garment
+    for(let i=0;i<n;i++){const m=near[i]&&bg[i]?255:0;mask[i]=first?m:(mask[i]+m*2)/3|0}   // light smoothing over time: no flicker on the outline
+    first=false;
+  }
+  function upMask(){const gl=G.gl;gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.tm);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,mw,mh,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,mask)}
+  function draw(){
+    if(!G||v.readyState<2)return;
+    try{fctx.clearRect(0,0,fr.width,fr.height);fctx.drawImage(v,0,0,fr.width,fr.height);if(!dark){buildMask();upMask()}}
+    catch(e){console.warn("RAAS hero video",e);G=null;panel();return}
+    const gl=G.gl;
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.tv);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fr);
+    gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+  let last=-1;
+  function loop(){
+    if(!box.isConnected||!G)return;
+    if(v.requestVideoFrameCallback){v.requestVideoFrameCallback(()=>{draw();loop()});return}
+    requestAnimationFrame(()=>{if(v.currentTime!==last){last=v.currentTime;draw()}loop()});
+  }
+  v.addEventListener("loadeddata",()=>{decide();if(G)draw()});
+  v.addEventListener("seeked",()=>{if(G)draw()});
+  if(v.readyState>=2)decide();
+  if(wantAuto){const kick=()=>{if(box.isConnected&&v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}};v.addEventListener("canplay",kick);kick()}
+  box.addEventListener("click",()=>{if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}else if(!wantAuto)v.pause()});
+}
+window.RAAS_initWallet=initWallet;
+
 /* ===================== storefront-only hooks ===================== */
 if(!document.getElementById("stage")||typeof applyAll!=="function")return;   // not the storefront: stop here
 
@@ -182,106 +313,6 @@ buildMedia=function(){
   sig=s;_buildMedia();
 };
 
-/* 1b) transparent wallet renderer.
-   - real alpha video (WebM VP9 alpha / HEVC alpha): the <video> itself is shown, its transparency is kept.
-   - solid background (e.g. MP4, which can never carry transparency): every frame is drawn on a WebGL canvas and the
-     background colour is removed. Only background that is CONNECTED to the frame edge is removed (flood fill), so dark
-     or light parts inside the wallet are kept even if they are close to the background colour. Edges are de-fringed. */
-const VS="attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
-const FS="precision mediump float;varying vec2 u;uniform sampler2D v;uniform sampler2D m;uniform vec3 k;uniform float t;uniform float s;uniform float dk;"+
-  "void main(){vec4 c=texture2D(v,u);float ca=smoothstep(t,t+s,distance(c.rgb,k));float mm=texture2D(m,u).r;"+
-  "float band=mix(clamp(mm*2.,0.,1.),1.,dk);float core=smoothstep(.75,.98,mm)*(1.-dk);float a=(1.-band*(1.-ca))*(1.-core);"+
-  "vec3 f=a>.02?clamp((c.rgb-k*(1.-a))/a,0.,1.):c.rgb;gl_FragColor=vec4(f*a,a);}";
-function makeGL(cv){
-  const gl=cv.getContext("webgl",{premultipliedAlpha:true,alpha:true,antialias:false,preserveDrawingBuffer:false});if(!gl)return null;
-  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
-  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);gl.useProgram(pr);
-  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-  const loc=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-  const tex=i=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);
-    [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]].forEach(p=>gl.texParameteri(gl.TEXTURE_2D,p[0],p[1]));return t};
-  const tv=tex(0),tm=tex(1);gl.uniform1i(gl.getUniformLocation(pr,"v"),0);gl.uniform1i(gl.getUniformLocation(pr,"m"),1);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.clearColor(0,0,0,0);
-  return {gl,tv,tm,uk:gl.getUniformLocation(pr,"k"),ut:gl.getUniformLocation(pr,"t"),us:gl.getUniformLocation(pr,"s"),ud:gl.getUniformLocation(pr,"dk")};
-}
-function initWallet(box){
-  if(box._on)return;box._on=1;
-  const v=box.querySelector("video"),cv=box.querySelector("canvas"),wantAuto=box.dataset.auto==="1";
-  let mode=box.dataset.mode||"auto",G=null,key=null,dark=false,mw=0,mh=0,sx=null,sctx=null,fr=null,fctx=null,mask=null,near=null,q=null,decided=false;
-  const tol=Math.min(.9,Math.max(.02,(+box.dataset.tol||18)/100)),soft=Math.max(.05,tol*.8);
-  const set=st=>{box.classList.remove("native","key","plain");box.classList.add(st);box.classList.add("ok")};
-  if(mode==="none"){set("native");decided=true}
-  const failsafe=setTimeout(()=>{if(!decided){decided=true;set("plain")}},7000);
-  function decide(){
-    if(decided||v.readyState<2)return;
-    if(box.dataset.nocors==="1"){decided=true;set(mode==="none"?"native":"plain");return}
-    let r;try{const c=document.createElement("canvas");c.width=c.height=96;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(v,0,0,96,96);r=edgeStats(x.getImageData(0,0,96,96).data,96,96)}
-    catch(e){r={kind:"blocked"}}
-    decided=true;clearTimeout(failsafe);
-    if(r.kind==="alpha"&&mode!=="key"){set("native");return}
-    if(r.kind==="blocked"||!r.key){set("plain");return}
-    if(r.kind==="scene"&&mode!=="key"){set("plain");return}
-    key=r.key;startKey();
-  }
-  function startKey(){
-    try{G=makeGL(cv)}catch(e){console.warn("RAAS wallet: WebGL unavailable",e);G=null}
-    if(!G){set("plain");return}
-    const vw=v.videoWidth||720,vh=v.videoHeight||720,sc=Math.min(1,1280/Math.max(vw,vh));
-    cv.width=Math.round(vw*sc);cv.height=Math.round(vh*sc);G.gl.viewport(0,0,cv.width,cv.height);
-    fr=document.createElement("canvas");fr.width=cv.width;fr.height=cv.height;fctx=fr.getContext("2d");   // one frozen frame feeds BOTH the mask and the picture
-    const ms=Math.min(1,200/Math.max(vw,vh));mw=Math.max(16,Math.round(vw*ms));mh=Math.max(16,Math.round(vh*ms));
-    sx=document.createElement("canvas");sx.width=mw;sx.height=mh;sctx=sx.getContext("2d",{willReadFrequently:true});
-    mask=new Uint8Array(mw*mh);near=new Uint8Array(mw*mh);q=new Int32Array(mw*mh);
-    /* Black video background + dark website background (e.g. a black leather wallet filmed on black):
-       black leather and black background cannot be told apart by an edge-flood mask, which punched blocky holes
-       into the wallet. Here every pixel is blended by its own colour only (no mask): the composite is
-       video + (1-alpha)*(page - key), so a wallet pixel is never shown darker than in the video, black background
-       melts into the page colour, and there are no holes, blocks or flicker. */
-    const pb=/#([0-9a-f]{6})/i.exec(getComputedStyle(document.documentElement).getPropertyValue("--bg")||""),pn=pb?parseInt(pb[1],16):0;
-    const pageL=pb?(.2126*(pn>>16)+.7152*(pn>>8&255)+.0722*(pn&255))/255:0;
-    dark=Math.max(key[0],key[1],key[2])<=48&&pageL<.25;
-    G.gl.uniform3f(G.uk,key[0]/255,key[1]/255,key[2]/255);
-    G.gl.uniform1f(G.ut,dark?.03:tol);G.gl.uniform1f(G.us,dark?.06+tol*.2:soft);G.gl.uniform1f(G.ud,dark?1:0);
-    if(dark){mask.fill(0);G.gl.activeTexture(G.gl.TEXTURE1);G.gl.bindTexture(G.gl.TEXTURE_2D,G.tm);G.gl.texImage2D(G.gl.TEXTURE_2D,0,G.gl.LUMINANCE,mw,mh,0,G.gl.LUMINANCE,G.gl.UNSIGNED_BYTE,mask)}
-    set("key");draw();loop();
-  }
-  function buildMask(){
-    sctx.clearRect(0,0,mw,mh);sctx.drawImage(fr,0,0,mw,mh);const d=sctx.getImageData(0,0,mw,mh).data,lim=(tol+soft*.5)*255,n=mw*mh;
-    for(let i=0,j=0;i<n;i++,j+=4)near[i]=Math.hypot(d[j]-key[0],d[j+1]-key[1],d[j+2]-key[2])<lim?1:0;
-    mask.fill(0);let h=0,t=0;const push=i=>{if(near[i]&&!mask[i]){mask[i]=255;q[t++]=i}};
-    for(let x=0;x<mw;x++){push(x);push((mh-1)*mw+x)}for(let y=0;y<mh;y++){push(y*mw);push(y*mw+mw-1)}
-    while(h<t){const i=q[h++],x=i%mw;if(x>0)push(i-1);if(x<mw-1)push(i+1);if(i>=mw)push(i-mw);if(i<n-mw)push(i+mw)}
-    /* 255 = deep background (always fully removed, also clears compression specks),
-       160 = edge band around the wallet (removed only where the pixel really has the background colour), 0 = wallet */
-    near.set(mask);
-    for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){const i=y*mw+x;if(!near[i])continue;
-      const all=(x===0||near[i-1])&&(x===mw-1||near[i+1])&&(y===0||near[i-mw])&&(y===mh-1||near[i+mw])&&(x===0||y===0||near[i-mw-1])&&(x===mw-1||y===0||near[i-mw+1])&&(x===0||y===mh-1||near[i+mw-1])&&(x===mw-1||y===mh-1||near[i+mw+1]);
-      if(!all)mask[i]=160}
-    for(let pass=0;pass<2;pass++){                                    // widen the edge band a little into the wallet side
-      near.set(mask);for(let y=0;y<mh;y++)for(let x=0;x<mw;x++){const i=y*mw+x;if(near[i])continue;
-        if((x>0&&near[i-1])||(x<mw-1&&near[i+1])||(y>0&&near[i-mw])||(y<mh-1&&near[i+mw]))mask[i]=160}
-    }
-  }
-  function draw(){
-    if(!G||v.readyState<2)return;
-    try{fctx.clearRect(0,0,fr.width,fr.height);fctx.drawImage(v,0,0,fr.width,fr.height);if(!dark)buildMask()}catch(e){console.warn("RAAS wallet",e);set("plain");G=null;return}
-    const gl=G.gl;
-    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.tv);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fr);
-    if(!dark){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,G.tm);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,mw,mh,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,mask)}
-    gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-  }
-  let last=-1;
-  function loop(){
-    if(!box.isConnected||!G)return;
-    if(v.requestVideoFrameCallback){v.requestVideoFrameCallback(()=>{draw();loop()});return}
-    requestAnimationFrame(()=>{if(v.currentTime!==last){last=v.currentTime;draw()}loop()});
-  }
-  v.addEventListener("loadeddata",()=>{decide();if(G)draw()});
-  v.addEventListener("seeked",()=>{if(G)draw()});
-  if(v.readyState>=2)decide();
-  if(wantAuto){const kick=()=>{if(box.isConnected&&v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}};v.addEventListener("canplay",kick);kick()}
-  box.addEventListener("click",()=>{if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}else if(!wantAuto)v.pause()});
-}
 new MutationObserver(()=>document.querySelectorAll("#media .wv").forEach(initWallet)).observe(document.getElementById("media"),{childList:true,subtree:true});
 
 /* 2) wrap applyAll: derive brand-name sync before drawing, then apply extras after */

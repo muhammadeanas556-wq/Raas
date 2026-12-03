@@ -69,7 +69,7 @@
 <style>
 :root{
   /* The 4 website colours (Admin > Website colours). Everything else is derived from them. */
-  --bg:#ffffff; --bg2:#f6f3ef; --text:#111111; --acc:#111111; --acc-text:#ffffff;
+  --bg:#ffffff; --bg2:#f5f5f5; --text:#111111; --acc:#000000; --acc-text:#ffffff;
   --muted:color-mix(in srgb,var(--text) 62%,transparent);
   --faint:color-mix(in srgb,var(--text) 40%,transparent);
   --line:color-mix(in srgb,var(--text) 11%,transparent);
@@ -77,7 +77,7 @@
   --surface:color-mix(in srgb,var(--bg2) 70%,var(--bg));
   --img:color-mix(in srgb,var(--bg2) 75%,var(--bg));
   --soft:var(--surface);
-  --sale:#b3261e;
+  --sale:#000000;   /* black & white theme: sale prices / badges in black (crossed-out old price stays grey) */
   /* kept for older parts of the code */
   --primary:var(--acc); --secondary:var(--acc-text); --btn:var(--acc); --btn-text:var(--acc-text); --accent:var(--acc);
   --radius:4px; --space:clamp(56px,7vw,104px);
@@ -174,7 +174,7 @@ nav>a:hover::after,nav .dd>a:hover::after{transform:scaleX(1);transform-origin:l
 .cdots{position:absolute;right:14px;bottom:76px;display:flex;gap:6px;z-index:2}
 .cdots button{width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--bg) 55%,transparent);box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .cdots button.on{background:var(--bg)}
-.pvrib{position:sticky;top:0;z-index:300;background:#7a5c00;color:#fff;text-align:center;font-size:13px;padding:10px 14px}
+.pvrib{position:sticky;top:0;z-index:300;background:#111111;color:#fff;text-align:center;font-size:13px;padding:10px 14px}
 
 /* hero */
 .hero{position:relative;background:var(--bg);color:var(--text);overflow:hidden;isolation:isolate;padding:clamp(28px,5vw,64px) 0 clamp(40px,6vw,80px)!important}
@@ -237,6 +237,7 @@ section{padding:var(--space) 0}
 .tile .ph{width:100%;height:100%;display:grid;place-items:center;font-family:var(--head);font-size:clamp(26px,3vw,38px);color:color-mix(in srgb,var(--text) 30%,transparent)}
 /* age chips */
 .ages{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.ages:has(>.age:only-child){grid-template-columns:minmax(0,420px)}
 .age{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:132px;border:1px solid var(--line2);border-radius:var(--radius);background:var(--bg);padding:18px 12px;text-align:center;transition:background .3s,color .3s,border-color .3s;position:relative;overflow:hidden}
 .age b{font-family:var(--head);font-size:clamp(26px,2.6vw,34px);font-weight:500;line-height:1}
 .age small{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -402,7 +403,7 @@ body.v-list #shop[hidden]{display:block!important}
 .pcamp{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:6px 0 4px;font-size:13px}
 .pcamp>b{letter-spacing:.06em;font-weight:500}
 .badge{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:8px}
-.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:#2e9d5b;box-shadow:0 0 0 4px color-mix(in srgb,#2e9d5b 16%,transparent)}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--text);box-shadow:0 0 0 4px color-mix(in srgb,var(--text) 12%,transparent)}
 .badge.out::before{background:transparent;border:1px solid var(--muted);box-shadow:none}
 .pdesc{margin-top:18px;color:var(--muted)}
 .fabric{margin-top:10px;font-size:14px}.fabric b{font-weight:500}
@@ -554,6 +555,7 @@ body:not(.ready) .hero *,body:not(.ready) .stage{animation-play-state:paused}
 .wv canvas{opacity:0}
 .wv.key canvas{opacity:1}
 .wv.key video{opacity:.01;pointer-events:none}
+.wv.panel video{border-radius:var(--radius)}
 .wv.plain video{-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%)}
 .vdots{position:absolute;left:0;right:0;bottom:-4%;display:flex;justify-content:center;gap:8px;z-index:3}
 .vdots button{font-size:10px;letter-spacing:.12em;color:var(--muted);padding:7px 13px;border:1px solid var(--line);border-radius:99px;background:var(--bg)}
@@ -949,7 +951,7 @@ function garment(hex,label,bg){
    ${label?`<text x="0" y="12" text-anchor="middle" font-family="Georgia,serif" font-size="20" letter-spacing="6" fill="#fff" fill-opacity=".8">${esc(label)}</text>`:""}</g>`;
   return `<svg class="garment" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid ${bg?"slice":"meet"}">${bg?`<rect width="400" height="400" fill="${bg}"/>`:""}<ellipse cx="200" cy="345" rx="95" ry="10" fill="#000" opacity=".08"/>${tee}</svg>`}
 function shade(h,p){const n=parseInt(h.slice(1),16),f=v=>Math.max(0,Math.min(255,v+p*2.55|0));return "#"+((1<<24)+(f(n>>16)<<16)+(f(n>>8&255)<<8)+f(n&255)).toString(16).slice(1)}
-const frameHTML=(img,i,hex,eager,alt)=>img?`<img src="${esc(img)}" alt="${alt||""}" ${eager?'fetchpriority="high"':'loading="lazy"'} decoding="async">`:garment(hex,"",getComputedStyle(document.documentElement).getPropertyValue("--img").trim()||"#f9f7f4");
+const frameHTML=(img,i,hex,eager,alt)=>img?`<img src="${esc(img)}" alt="${alt||""}" ${eager?'fetchpriority="high"':'loading="lazy"'} decoding="async">`:garment(hex,"",getComputedStyle(document.documentElement).getPropertyValue("--img").trim()||"#f5f5f5");
 /* every photo of a product: main image first, then each colour's photos (no duplicates) */
 function allImgs(p){const o=[];[p.image,...p.colours.flatMap(c=>c.images||[])].forEach(u=>{if(u&&!o.includes(u))o.push(u)});return o}
 function mainFrames(p){const a=allImgs(p);return a.length?a:[null]}
@@ -1041,11 +1043,10 @@ function tileTarget(t){t=String(t||"all");
   if(t==="sale")return {href:"#c/sale",list:saleList(),name:T("sale")};
   return {href:"#c/all",list:PRODUCTS,name:T("allProducts")}}
 function tilesData(){
-  const cfg=(CFG.catTiles||[]).filter(x=>x&&(x.label||x.target));
+  const cfg=(CFG.catTiles||[]).filter(x=>x&&(x.label||x.target)&&x.target!=="new");   // New Arrivals is not a category tile
   if(cfg.length)return cfg.map(x=>({...tileTarget(x.target),label:x.label,image:x.image})).filter(x=>x.href&&x.list);
   const out=CATS.map(c=>({...tileTarget("cat:"+c.slug),label:c.name,image:c.image})).filter(x=>x.list.length);
   ["girls","boys"].forEach(g=>{const t=tileTarget(g);if(t.list.length)out.push({...t,label:t.name})});
-  const n=tileTarget("new");if(PRODUCTS.length&&out.length<4)out.push({...n,label:n.name});
   return out}
 function firstImg(list){for(const p of list){const a=allImgs(p);if(a[0])return a[0]}return ""}
 function drawHome(){
@@ -1614,7 +1615,7 @@ function loadFonts(list){list.forEach(n=>{if(!n||fontsLoaded.has(n))return;fonts
 const SERIFS=["Cormorant Garamond","Playfair Display","Cinzel","DM Serif Display","Libre Baskerville"];
 const fam=n=>`'${String(n).replace(/[^a-zA-Z0-9 ]/g,"")}',${SERIFS.includes(n)?"Georgia,serif":"system-ui,sans-serif"}`;
 const okHex=v=>/^#[0-9a-f]{6}$/i.test(v||"");
-const onColour=h=>{const n=parseInt(h.slice(1),16),c=[n>>16,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]>.36?"#16140f":"#ffffff"};
+const onColour=h=>{const n=parseInt(h.slice(1),16),c=[n>>16,n>>8&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]>.36?"#111111":"#ffffff"};
 function logoHTML(url,h){return url?`<img src="${esc(url)}" alt="${esc(CFG.brand.name)}" style="height:${+h||30}px">`:esc(CFG.brand.name)}
 function applyTheme(){
   const t=CFG.theme,r=document.documentElement.style,sp=(+t.spacing||100)/100;
