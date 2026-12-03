@@ -66,19 +66,27 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400..700;1,400..700&family=Jost:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#000000">
+<!-- RAAS favicon (circular logo): browser tab, bookmarks, desktop / home-screen shortcuts -->
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
 <style>
 :root{
   /* The 4 website colours (Admin > Website colours). Everything else is derived from them.
-     Blue & black palette (Dec 2026, 2nd update): black #000000 page, #05060F navy-black sections, white #FFFFFF text,
-     electric blue #2B3BFF buttons / badges / active states, deep navy glows in the hero (derived from the blue). */
-  --bg:#000000; --bg2:#05060f; --text:#ffffff; --acc:#2b3bff; --acc-text:#ffffff;
-  --muted:color-mix(in srgb,var(--text) 67%,var(--bg));   /* light grey secondary text */
+     Blue & black palette: black page, navy sections, white text, royal-blue buttons / badges / active states,
+     deep navy glows in the hero (derived from the blue). */
+  /* Official RAAS palette (Dec 2026, brand update): #000000 page, #080B2B dark navy sections, #303BFF royal-blue accent,
+     #FFFFFF text, #B5B5B5 secondary text (= --muted on black), #242424 borders (= --line on black). */
+  --bg:#000000; --bg2:#080b2b; --text:#ffffff; --acc:#303bff; --acc-text:#ffffff;
+  --muted:color-mix(in srgb,var(--text) 71%,var(--bg));   /* soft grey secondary text: #B5B5B5 */
   --glow:color-mix(in srgb,var(--acc) 40%,transparent);    /* deep navy glow (blue over black) */
   --faint:color-mix(in srgb,var(--text) 40%,transparent);
-  --line:color-mix(in srgb,var(--text) 11%,transparent);
-  --line2:color-mix(in srgb,var(--text) 22%,transparent);
+  --line:color-mix(in srgb,var(--text) 14.1%,transparent); /* subtle dark grey borders: #242424 */
+  --line2:color-mix(in srgb,var(--text) 24%,transparent);
   --surface:color-mix(in srgb,var(--bg2) 70%,var(--bg));
-  --img:color-mix(in srgb,var(--text) 5.7%,var(--bg));      /* = #F2F2F2: photo areas, a touch darker than the #F8F8F8 sections */
+  --img:color-mix(in srgb,var(--bg2) 55%,var(--bg));       /* photo areas: near-black navy, so photos sit naturally on the dark theme */
   --soft:var(--surface);
   --sale:color-mix(in srgb,var(--acc) 60%,#ffffff);      /* sale price text: light blue, readable on black */
   --sale-bg:var(--acc);                                   /* % OFF badges: blue with white text */
@@ -697,6 +705,66 @@ section.banner{position:relative;height:var(--bh,60vh);min-height:240px;padding:
 :focus-visible{outline-color:var(--acc)}
 .about,footer{background:radial-gradient(55% 90% at 100% 100%,color-mix(in srgb,var(--acc) 18%,transparent),transparent 70%),var(--bg2)}
 .badge::before{background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 25%,transparent)}
+
+/* ===== RAAS brand consistency (Dec 2026, official palette) =====
+   Same black / navy / royal-blue / white identity as the homepage on every other screen: listings, product page,
+   quick view, menus, filters, cart and checkout. Only the interface changes - product photos are shown untouched.
+   Panels that slide or pop over the page use the navy secondary background (--bg2); borders use --line (#242424). */
+:root{--panel:var(--bg2);--hov:color-mix(in srgb,var(--acc) 55%,var(--text));--ring:0 0 0 3px color-mix(in srgb,var(--acc) 28%,transparent)}
+/* links + navigation: royal-blue underline / active states */
+nav>a::after,nav .dd>a::after{background:var(--acc)}
+nav>a:hover,nav .dd>a:hover,.ico:hover{opacity:1;color:var(--hov)}
+.lnk{transition:color .3s,opacity .3s}.lnk:hover{opacity:1;color:var(--hov)}
+.crumbs a:hover,.mega a:hover,footer li a:hover,.lbl .sg:hover,.ci .rm:hover,.cpchip button:hover{color:var(--hov)}
+.mega{background:var(--panel);border-color:var(--line);box-shadow:0 24px 60px -24px rgba(0,0,0,.8);border-radius:calc(var(--radius)*2)}
+.mega h4{color:var(--muted)}
+.search{background:var(--bg)}
+.search input:focus{border-color:var(--acc)}
+/* toolbar, filters, chips, selects */
+.fbtn{transition:border-color .25s,color .25s}.fbtn:hover{border-color:var(--acc)}
+.chip:hover{border-color:color-mix(in srgb,var(--acc) 60%,transparent)}
+select{transition:border-color .25s}select:hover,select:focus{border-color:var(--acc);outline:0}
+.afil button{background:var(--bg2);border:1px solid var(--line)}
+.fdraw{background:var(--panel);box-shadow:20px 0 60px -30px rgba(0,0,0,.8)}
+.fopts label{transition:border-color .25s,background .25s}.fopts label:hover{border-color:var(--acc)}
+.prange input{background:var(--bg)}
+.prange input:focus{border-color:var(--acc);outline:0}
+/* product cards: photo container blends into the dark theme, title in white, clear price hierarchy, subtle hover */
+.pc .img{box-shadow:0 0 0 1px var(--line) inset;transition:box-shadow .35s var(--ease),clip-path 1.1s var(--ease)}
+@media(hover:hover){.pc:hover .img{box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent) inset,0 18px 40px -28px var(--glow)}}
+.pc h3{color:var(--text);font-weight:500;transition:color .3s}
+@media(hover:hover){.pc:hover h3{color:var(--hov)}}
+.pc .pr .now{color:var(--text)}
+.tag{background:var(--bg2);color:var(--text);box-shadow:0 0 0 1px var(--line) inset}
+.tag.sl{background:var(--sale-bg);color:var(--acc-text);box-shadow:none}
+.qv{background:color-mix(in srgb,var(--bg2) 92%,transparent);box-shadow:0 0 0 1px var(--line) inset}
+.hint{background:color-mix(in srgb,var(--bg2) 90%,transparent)}
+.dot{box-shadow:0 0 0 1px var(--line2) inset,0 0 0 1px var(--bg) inset}
+/* product page + quick view */
+.view,.thumbs button{box-shadow:0 0 0 1px var(--line) inset}
+.thumbs button.on{border-color:var(--acc)}
+.arr{background:color-mix(in srgb,var(--bg2) 92%,transparent);color:var(--text);box-shadow:0 0 0 1px var(--line),0 4px 14px -6px rgba(0,0,0,.6)}
+.arr:hover{background:var(--acc);color:var(--acc-text)}
+.pill{background:color-mix(in srgb,var(--bg2) 90%,transparent)}
+.szg button:hover,.qty:hover{border-color:var(--acc)}
+.qty button:hover{color:var(--text)}
+.spec summary:hover{color:var(--hov)}
+.pdp.qv{background:var(--panel);border:1px solid var(--line);box-shadow:0 30px 90px -20px rgba(0,0,0,.85)}
+.pdp.qv .top{background:color-mix(in srgb,var(--bg2) 94%,transparent)}
+.dlg{background:var(--panel);border:1px solid var(--line);box-shadow:0 30px 90px -20px rgba(0,0,0,.85)}
+.dlg th{background:color-mix(in srgb,var(--acc) 14%,var(--bg2))}
+.qvshade,.dlgshade,.shade{background:rgba(0,0,0,.65)}
+/* cart + checkout drawer */
+.drawer{background:var(--panel);border-left:1px solid var(--line);box-shadow:-20px 0 60px -30px rgba(0,0,0,.8)}
+.drawer .dh,.drawer .df{background:var(--panel)}
+.form input,.form textarea,.cpnrow input{background:var(--bg)}
+.form input:focus,.form textarea:focus,.cpnrow input:focus{border-color:var(--acc);box-shadow:var(--ring)}
+.cpn{border-color:color-mix(in srgb,var(--acc) 45%,var(--line2));background:color-mix(in srgb,var(--bg) 35%,transparent)}
+.row.tot span:last-child{color:var(--text)}
+.qtyc button:hover{color:var(--hov)}
+input[type=radio],input[type=checkbox],input[type=range]{accent-color:var(--acc)}
+/* mobile menu */
+@media(max-width:960px){nav.open{background:var(--panel);box-shadow:20px 0 60px -30px rgba(0,0,0,.8)}header:has(nav.open){background:var(--bg)}}
 </style>
 </head>
 <body>

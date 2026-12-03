@@ -4,7 +4,7 @@
 (function(){
 const D={
   /* the 4 simple website colours + fonts. Defaults: black & white (#FFFFFF / #F8F8F8 surfaces, #1A1A1A text, #000000 buttons, #666666 secondary text), elegant serif headings. */
-  look:{bg:"#000000",section:"#05060f",text:"#ffffff",accent:"#2b3bff",headFont:"Cormorant Garamond",bodyFont:"Jost",radius:4},
+  look:{bg:"#000000",section:"#080b2b",text:"#ffffff",accent:"#303bff",headFont:"Cormorant Garamond",bodyFont:"Jost",radius:4},
   brand:{name:"RAAS",logoUrl:"",logoHeight:30,footerLogoUrl:"",footerLogoHeight:26},
   theme:{primary:"#000000",secondary:"#ffffff",bg:"#ffffff",text:"#0a0a0a",btn:"#000000",btnText:"#ffffff",header:"#ffffff",footer:"#000000",accent:"#000000",
          headFont:"Cormorant Garamond",bodyFont:"Inter",headSize:100,bodySize:15,radius:0,spacing:100,columns:4},
@@ -140,13 +140,20 @@ const S=[
 /* rev 4 (Dec 2026, 2nd update): blue & black. Saved website colours become black / navy-black / white / blue once,
    saved extra colours and per-text colours are cleared (dark grey text from the white theme would be invisible on black),
    and the hero video goes back to Automatic (= only the garment is shown). After the next Publish all is editable again. */
-D.rev=4;
+/* rev 5 (Dec 2026, official RAAS palette): the 4 saved website colours become #000000 / #080B2B / #FFFFFF / #303BFF once,
+   so the live store picks up the brand palette without re-publishing. After the next Publish they are editable again. */
+D.rev=5;
 const hx=c=>/^#[0-9a-f]{6}$/i.test(c||"")?[1,3,5].map(i=>parseInt(c.substr(i,2),16)):null;
 const isGrey=c=>{const v=hx(c);return !v||Math.max(...v)-Math.min(...v)<=3};
 const toGrey=c=>{const v=hx(c);if(!v)return c;const y=Math.round(.2126*v[0]+.7152*v[1]+.0722*v[2]).toString(16).padStart(2,"0");return "#"+y+y+y};
 function upgrade(b){
-  if(!b||typeof b!=="object"||+b.rev>=4)return b;
+  if(!b||typeof b!=="object"||+b.rev>=5)return b;
   b=JSON.parse(JSON.stringify(b));
+  if(!(+b.rev>=4))upgrade4(b);
+  b.look=Object.assign({},b.look&&typeof b.look==="object"?b.look:{});["bg","section","text","accent"].forEach(k=>b.look[k]=D.look[k]);
+  b.rev=5;return b;
+}
+function upgrade4(b){
   if(!(+b.rev>=3))upgrade3(b);
   b.look=Object.assign({},b.look&&typeof b.look==="object"?b.look:{});["bg","section","text","accent"].forEach(k=>b.look[k]=D.look[k]);
   if(b.ext&&typeof b.ext==="object"){
@@ -154,7 +161,7 @@ function upgrade(b){
     if(b.ext.styles&&typeof b.ext.styles==="object")Object.values(b.ext.styles).forEach(x=>{if(x&&x.color)delete x.color});
     const w=b.ext.wallet;if(w&&typeof w==="object"&&(w.bgMode==="panel"||w.bgMode==="key"))w.bgMode="auto";
   }
-  b.rev=4;return b;
+  b.rev=4;
 }
 function upgrade3(b){
   if(!(+b.rev>=2))upgrade2(b);   // also for settings saved before "rev" existed
