@@ -102,8 +102,10 @@ input.bad{border-color:#b00020!important;background:#fff8f8}
 .bulk .rules{font-size:12.5px;color:var(--mut);margin-top:8px;line-height:1.55}
 .wsw{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:6px;background:#fcfcfc;margin-bottom:12px;flex-wrap:wrap}
 .wsite{border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:8px}
-.wv{position:relative;width:100%;height:240px;background:#000;border-radius:6px;overflow:hidden}
-.wv[data-mode="key"],.wv[data-mode="none"],.wv.native{background:transparent!important;overflow:visible}.wv[data-mode="key"]:not(.ok),.wv[data-mode="none"]:not(.ok){opacity:0}
+.wv{position:relative;width:100%;height:240px;background:transparent}
+.wv[data-mode="panel"],.wv.panel{background:#000;border-radius:6px;overflow:hidden}
+.wv[data-mode="key"],.wv[data-mode="none"],.wv.native,.wv.blend{background:transparent!important;overflow:visible}
+.wv[data-mode="auto"]:not(.panel):not(.key):not(.native) video,.wv.blend video{mix-blend-mode:screen}.wv[data-mode="key"]:not(.ok),.wv[data-mode="none"]:not(.ok){opacity:0}
 .wv video,.wv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;border:0;display:block}
 .wv canvas{opacity:0}.wv.key canvas{opacity:1}.wv.key video{opacity:.01;pointer-events:none}.wv.panel video{border-radius:6px}
 .wv.plain video{-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 62%,transparent 100%)}
@@ -1139,8 +1141,8 @@ function tabWallet(){
    <div class="mrow"><label class="b s" id="wvbtn">${h.video?"Replace video":"Upload hero video"}<input type="file" hidden accept="video/mp4,video/webm,.mp4,.webm" data-chg="wvup" data-k="hero.video"></label>
    ${h.video?`<button class="b d s" data-act="emdel" data-k="hero.video">Delete video</button>`:""}</div></div>
   <h3 style="margin:14px 0 8px">Video background</h3>
-  ${eSel("Background","ext.wallet.bgMode",[["auto","Automatic (recommended) – solid panel in the video's own background colour (black for a clip on black); real transparent videos stay transparent"],["panel","Always a solid panel in the video's background colour"],["key","Remove the solid background colour (NOT for dark clothes on a dark background – it cuts holes into the garment)"],["none","Off – show the video exactly as uploaded"]])}
-  <p class="mut" style="font-size:12px;margin:-4px 0 10px">Best file: MP4 (H.264), 30 fps, no sound, filmed on pure black, square or portrait crop with the garment centred.</p>
+  ${eSel("Background","ext.wallet.bgMode",[["auto","Automatic (recommended) – only the garment is shown: a black background disappears into the page, light backgrounds are removed, transparent videos stay transparent"],["panel","Show the video on a solid black panel (background visible)"],["key","Remove the solid background colour (NOT for dark clothes on a dark background – it cuts holes into the garment)"],["none","Off – show the video exactly as uploaded"]])}
+  <p class="mut" style="font-size:12px;margin:-4px 0 10px">Best file: MP4 (H.264), 30 fps, no sound, garment on a PURE BLACK background (MP4 cannot store transparency – black is made invisible on the website), square or portrait crop with the garment centred.</p>
   ${eRng("Removal strength (raise it if a thin edge of background remains, lower it if dark parts of the garment disappear)","ext.wallet.tolerance",4,60,1)}
   <div class="f"><span>Transparent copy for iPhone / Safari (optional, HEVC with alpha .mov / .mp4)</span>
    <div class="mrow"><label class="b o s">${w.hevc?"Replace":"Upload"}<input type="file" hidden accept="video/quicktime,video/mp4,.mov,.mp4" data-chg="wvup" data-k="ext.wallet.hevc"></label>${w.hevc?`<button class="b d s" data-act="emdel" data-k="ext.wallet.hevc">Delete</button>`:""}</div>

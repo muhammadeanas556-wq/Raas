@@ -65,21 +65,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400..700;1,400..700&family=Jost:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#000000">
 <style>
 :root{
   /* The 4 website colours (Admin > Website colours). Everything else is derived from them.
-     Black & white palette (Dec 2026): white #FFFFFF, off-white #F8F8F8 / light grey #F2F2F2 surfaces,
-     charcoal #1A1A1A ink, pure black #000000 buttons / badges / active accents, muted grey #666666 secondary text. */
-  --bg:#ffffff; --bg2:#f8f8f8; --text:#1a1a1a; --acc:#000000; --acc-text:#ffffff;
-  --muted:color-mix(in srgb,var(--text) 67%,var(--bg));   /* = #666666 with the default colours */
+     Blue & black palette (Dec 2026, 2nd update): black #000000 page, #05060F navy-black sections, white #FFFFFF text,
+     electric blue #2B3BFF buttons / badges / active states, deep navy glows in the hero (derived from the blue). */
+  --bg:#000000; --bg2:#05060f; --text:#ffffff; --acc:#2b3bff; --acc-text:#ffffff;
+  --muted:color-mix(in srgb,var(--text) 67%,var(--bg));   /* light grey secondary text */
+  --glow:color-mix(in srgb,var(--acc) 40%,transparent);    /* deep navy glow (blue over black) */
   --faint:color-mix(in srgb,var(--text) 40%,transparent);
   --line:color-mix(in srgb,var(--text) 11%,transparent);
   --line2:color-mix(in srgb,var(--text) 22%,transparent);
   --surface:color-mix(in srgb,var(--bg2) 70%,var(--bg));
   --img:color-mix(in srgb,var(--text) 5.7%,var(--bg));      /* = #F2F2F2: photo areas, a touch darker than the #F8F8F8 sections */
   --soft:var(--surface);
-  --sale:#000000;   /* black & white theme: sale prices / badges in black (crossed-out old price stays grey) */
+  --sale:color-mix(in srgb,var(--acc) 60%,#ffffff);      /* sale price text: light blue, readable on black */
+  --sale-bg:var(--acc);                                   /* % OFF badges: blue with white text */
   /* kept for older parts of the code */
   --primary:var(--acc); --secondary:var(--acc-text); --btn:var(--acc); --btn-text:var(--acc-text); --accent:var(--acc);
   --radius:4px; --space:clamp(56px,7vw,104px);
@@ -179,7 +181,8 @@ nav>a:hover::after,nav .dd>a:hover::after{transform:scaleX(1);transform-origin:l
 .pvrib{position:sticky;top:0;z-index:300;background:#000000;color:#fff;text-align:center;font-size:13px;padding:10px 14px}
 
 /* hero */
-.hero{position:relative;background:var(--bg);color:var(--text);overflow:hidden;isolation:isolate;padding:clamp(28px,5vw,64px) 0 clamp(40px,6vw,80px)!important}
+/* hero: black with two soft navy-blue glows (top right, bottom left) like the reference design */
+.hero{position:relative;background:radial-gradient(60% 80% at 100% 0%,var(--glow),transparent 70%),radial-gradient(50% 70% at 0% 100%,color-mix(in srgb,var(--acc) 28%,transparent),transparent 70%),var(--bg);color:var(--text);overflow:hidden;isolation:isolate;padding:clamp(28px,5vw,64px) 0 clamp(40px,6vw,80px)!important}
 .hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(50% 60% at 85% 40%,color-mix(in srgb,var(--bg2) 90%,transparent),transparent 70%)}
 .no-glow .hero::before{display:none}
 .hero .grid{display:grid;grid-template-columns:.95fr 1.05fr;gap:clamp(24px,5vw,72px);align-items:center}
@@ -299,7 +302,7 @@ select{padding:9px 34px 9px 14px;border:1px solid var(--line2);font:inherit;font
 @media(hover:hover){.pc:hover .img .b{opacity:1}.pc:hover .img.has2 .a{opacity:0}.pc:hover .img:not(.has2) .a{transform:scale(1.035)}}
 .tags{position:absolute;left:10px;top:10px;z-index:2;display:flex;flex-direction:column;gap:5px;align-items:flex-start;pointer-events:none}
 .tag{background:var(--bg);color:var(--text);font-size:10px;font-weight:600;letter-spacing:.14em;padding:5px 9px;border-radius:2px;text-transform:uppercase}
-.tag.sl{background:var(--sale);color:#fff}
+.tag.sl{background:var(--sale-bg);color:#fff}
 .tag.dk{background:var(--text);color:var(--bg)}
 .tag.so{background:color-mix(in srgb,var(--bg) 90%,transparent);color:var(--muted)}
 .qv{position:absolute;left:10px;right:10px;bottom:10px;z-index:3;min-height:40px;background:color-mix(in srgb,var(--bg) 94%,transparent);color:var(--text);font-size:11px;letter-spacing:.18em;font-weight:500;border-radius:var(--radius);opacity:0;transform:translateY(8px);transition:.35s var(--ease)}
@@ -389,7 +392,7 @@ body.v-list #shop[hidden]{display:block!important}
 .info .price .now.is-sale{color:var(--sale);font-size:1.45em;font-weight:600;letter-spacing:-.01em}
 .info .price .was{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:15px;line-height:1.3}
 .info .price s{color:var(--muted);font-size:15px;font-weight:400}
-.off{display:inline-block;background:var(--sale);color:#fff;font-size:11px;font-weight:600;letter-spacing:.1em;padding:5px 10px;border-radius:2px;vertical-align:middle}
+.off{display:inline-block;background:var(--sale-bg);color:#fff;font-size:11px;font-weight:600;letter-spacing:.1em;padding:5px 10px;border-radius:2px;vertical-align:middle}
 .pcamp{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:6px 0 4px;font-size:13px}
 .pcamp>b{letter-spacing:.06em;font-weight:500}
 .badge{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-top:8px}
@@ -542,8 +545,14 @@ body:not(.ready) .hero *,body:not(.ready) .stage{animation-play-state:paused}
 /* hero video (360 view). Default = a solid panel in the video's own background colour (#000 for a clip filmed on black),
    painted from the very first frame: no fade, no white layer underneath, so loading / looping / seeking never flashes white.
    Only the admin choices "Always remove the background" (key) and "Off" (none) use a transparent box. */
-.wv{position:relative;width:100%;height:100%;background:#000000;border-radius:var(--radius);overflow:hidden;contain:paint}
-.wv[data-mode="key"],.wv[data-mode="none"],.wv.native{background:transparent!important;border-radius:0;overflow:visible;contain:none}
+.wv{position:relative;width:100%;height:100%;background:transparent}
+.wv[data-mode="panel"],.wv.panel{background:#000000;border-radius:var(--radius);overflow:hidden}
+.wv[data-mode="key"],.wv[data-mode="none"],.wv.native,.wv.blend{background:transparent!important;border-radius:0;overflow:visible}
+/* only the garment: black background blended away (screen + black = no change), see raas-extras.js. Works because nothing
+   between the video and .hero (isolation:isolate) creates its own stacking context while the video is shown. */
+.wv[data-mode="auto"]:not(.panel):not(.key):not(.native) video,.wv.blend video{mix-blend-mode:screen}
+.hero:has(.wv[data-mode="auto"]:not(.panel):not(.key):not(.native)) .wrap.grid,.hero:has(.wv.blend) .wrap.grid{transform:none!important;z-index:auto}
+.stage:has(.wv[data-mode="auto"]:not(.panel):not(.key):not(.native)) .media,.stage:has(.wv.blend) .media{transform:none!important;perspective:none;transition:none}
 .wv[data-mode="key"]:not(.ok),.wv[data-mode="none"]:not(.ok){opacity:0}
 .wv video,.wv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;border:0;outline:0;display:block}
 .mv.first:has(.wv),.mv.in:has(.wv),.mv.out:has(.wv),.fl:has(>.wv){animation:none}   /* no opacity / transform animation on the video */
@@ -667,6 +676,27 @@ section.banner{position:relative;height:var(--bh,60vh);min-height:240px;padding:
 .btxt{position:relative;z-index:2;max-width:760px;padding:0 20px}
 .btxt h2{font-size:calc(clamp(34px,6vw,80px)*var(--hs,1))}
 .btxt p{margin:14px 0 26px;font-size:calc(var(--bs,15px)*1.1);opacity:.85}
+
+/* ===== blue & black theme accents (Dec 2026, 2nd update) =====
+   Everything follows Admin > Website colours: --acc (blue) for buttons, badges and every "selected / active" state,
+   --bg (black) page, --bg2 navy-black sections. Pill-shaped buttons like the reference. */
+.btn{border-radius:999px}
+.btn.ghost,.btn.line{background:transparent;color:var(--text);border-color:var(--acc)}
+.btn.ghost:hover,.btn.line:hover{background:var(--acc);color:var(--acc-text);border-color:var(--acc)}
+.nform{border-color:var(--acc);border-radius:999px}.nform .btn{border-radius:0 999px 999px 0}
+.announce{background:color-mix(in srgb,var(--acc) 30%,var(--bg));color:#fff}
+.cartbtn b,.fbtn b{background:var(--acc);color:var(--acc-text)}
+.chip.on,.szg button.on,.fopts label:has(input:checked),.pill.on,.vdots button.on,.tag.dk{background:var(--acc);color:var(--acc-text);border-color:var(--acc)}
+.qv:hover{background:var(--acc);color:var(--acc-text)}
+.sw button.on::after{border-color:var(--acc)}
+.cbar,.ctext{background:radial-gradient(70% 140% at 100% 0%,var(--glow),transparent 70%),var(--bg2);color:var(--text)}
+.cbar .btn{background:var(--acc);color:var(--acc-text);border-color:var(--acc)}
+.cbar .btn:hover{background:transparent;color:var(--text)}
+::selection{background:var(--acc);color:#fff}
+.skip{background:var(--acc);color:#fff}
+:focus-visible{outline-color:var(--acc)}
+.about,footer{background:radial-gradient(55% 90% at 100% 100%,color-mix(in srgb,var(--acc) 18%,transparent),transparent 70%),var(--bg2)}
+.badge::before{background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 25%,transparent)}
 </style>
 </head>
 <body>

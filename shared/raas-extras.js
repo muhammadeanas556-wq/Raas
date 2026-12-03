@@ -153,6 +153,10 @@ window.RAAS_ELEMENTS=EL;window.RAAS_EXT_DEFAULTS=EXT_DEFAULTS;window.RAAS_extMer
    playback stutter. Automatic now shows the video on a solid panel of its own background colour (#000 for this clip)
    from the very first paint: no white layer, no opacity fade, no per-frame work. Real transparent videos (alpha) are
    still shown transparent, and "Always remove the background" still keys (only when chosen in the admin).
+   Dec 2026 (2) - ONLY THE GARMENT: a video exported on black (MP4 cannot store transparency) is drawn with
+   mix-blend-mode:screen. Screen with pure black changes nothing, so the black background disappears completely
+   into whatever is behind it (page colour, blue glow) while the garment keeps every pixel - no cut-out, no holes,
+   no per-frame work. Used automatically for dark solid backgrounds; light backgrounds are still removed by keying.
    Why the old version washed the garment out: it treated every pixel within ~25% of black as "background"
    (threshold 64/255) and made it transparent. A black / charcoal suit is mostly darker than that, so the flood fill ran
    straight into the fabric and the white page showed through: only the bright highlights were left. */
@@ -184,22 +188,33 @@ function initWallet(box){
   const v=box.querySelector("video"),cv=box.querySelector("canvas"),wantAuto=box.dataset.auto==="1";
   let mode=box.dataset.mode||"auto",G=null,key=null,dark=false,mw=0,mh=0,sx=null,sctx=null,fr=null,fctx=null,mask=null,bg=null,near=null,q=null,t1=null,t2=null,decided=false,lim=16,first=true;
   const tol=Math.min(60,Math.max(2,+box.dataset.tol||18));
-  const set=st=>{box.classList.remove("native","key","plain","panel");box.classList.add(st);box.classList.add("ok")};
+  const set=st=>{box.classList.remove("native","key","plain","panel","blend");box.classList.add(st);box.classList.add("ok")};
   /* panel = the box itself is painted in the video's own background colour (black until known), so a frame that is not
      decoded yet, a loop restart or a seek can never show the white page */
   const panel=()=>{const c=key?hex2(key):"#000000";box.style.backgroundColor=c;v.style.backgroundColor="transparent";set("panel")};
   if(mode==="none"){set("native");decided=true}
-  else if(mode!=="key"){box.classList.add("panel","ok")}            // auto / panel: solid panel from the first paint
-  const failsafe=setTimeout(()=>{if(!decided){decided=true;mode==="key"?set("plain"):panel()}},7000);
+  else if(mode==="panel"){box.classList.add("panel","ok")}          // panel: solid panel from the first paint
+  /* screen-blending a black background only hides it on a DARK page; on a light page it would also wash out the garment,
+     so a light website colour falls back to the solid black panel */
+  const pageDark=(()=>{const pc=box.dataset.page||getComputedStyle(document.documentElement).getPropertyValue("--bg")||"",m=/#([0-9a-f]{6})/i.exec(pc);
+    if(!m)return true;const n=parseInt(m[1],16);return (.2126*(n>>16)+.7152*(n>>8&255)+.0722*(n&255))/255<.35})();
+  if(mode==="auto"){box.classList.add(pageDark?"blend":"panel","ok")}   // auto: black background assumed from the first paint
+  const blend=()=>{box.style.backgroundColor="";if(pageDark)set("blend");else{box.style.backgroundColor="#000000";set("panel")}};
+  const failsafe=setTimeout(()=>{if(!decided){decided=true;mode==="key"?set("plain"):mode==="auto"?blend():panel()}},7000);
   function decide(){
     if(decided||v.readyState<2)return;
-    if(box.dataset.nocors==="1"){decided=true;clearTimeout(failsafe);mode==="key"?set("plain"):panel();return}
+    if(box.dataset.nocors==="1"){decided=true;clearTimeout(failsafe);mode==="key"?set("plain"):mode==="auto"?blend():panel();return}   // cannot read pixels: keep blend (black background convention)
     let r;try{const c=document.createElement("canvas");c.width=c.height=96;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(v,0,0,96,96);r=edgeStats(x.getImageData(0,0,96,96).data,96,96)}
     catch(e){r={kind:"blocked"}}
     decided=true;clearTimeout(failsafe);
     if(r.kind==="alpha"&&mode!=="key"){box.style.backgroundColor="";set("native");return}   // real transparent video
     if(r.key&&r.kind==="solid")key=r.key;
-    if(mode!=="key"){panel();return}                                   // auto / panel: never cut into the garment
+    if(mode==="panel"){panel();return}
+    if(mode==="auto"){
+      if(r.kind==="blocked"||!r.key||(r.kind==="solid"&&Math.max(...r.key)<=48)){blend();return}   // black / very dark background: blend it away
+      if(r.kind!=="solid"){panel();return}                             // a real scene: nothing to remove, show it on a panel
+      key=r.key;startKey();return                                      // light / coloured studio background: remove it
+    }
     if(r.kind==="blocked"||!r.key){set("plain");return}
     key=r.key;startKey();
   }

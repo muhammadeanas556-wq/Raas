@@ -1,9 +1,9 @@
-RAAS UPDATE: ALL-PRODUCTS DISCOUNT + DARAZ PRICES, SECTIONS REMOVED, BLACK & WHITE THEME, 360 VIDEO FIX
+RAAS UPDATE: ALL-PRODUCTS DISCOUNT + DARAZ PRICES, SECTIONS REMOVED, BLUE & BLACK THEME, 360 VIDEO (ONLY THE SUIT)
 
 Replace these 4 files (same folders), nothing else:
   index.html               REPLACE  storefront
   admin/index.html         REPLACE  admin
-  shared/config.js         REPLACE  defaults + one-time settings update (rev 3)
+  shared/config.js         REPLACE  defaults + one-time settings update (rev 4)
   shared/raas-extras.js    REPLACE  hero 360 video renderer
 Optional NEW file:
   supabase/migration-bulk-fixed-amount.sql   only for FIXED (PKR) all-products discounts, see step 2
@@ -20,8 +20,9 @@ Do NOT touch: shared/supabase-config.js, google-sheets/Code.gs, the other .sql f
 
 3. ADMIN > WEBSITE: press Publish once (saves the one-time update permanently).
 
-4. 360 VIDEO: Admin > Hero Display > Replace video > upload suit-360-web.mp4 (delivered with this update),
-   then Publish. Your current video also plays without white flashes now; the new file is just better:
+4. 360 VIDEO: export every 360 video on a PURE BLACK background (MP4 cannot store transparency). The website
+   makes the black invisible, so only the suit shows on the page. Optional: Admin > Hero Display > Replace video >
+   upload suit-360-web.mp4 (delivered with this update), then Publish. The new file is better:
    centred square crop (the suit fills the panel), seamless loop (no jump at the loop point), no audio track,
    H.264 30 fps, a keyframe every second, fast start. 595 KB.
 
@@ -38,10 +39,16 @@ WHAT CHANGED
  - Homepage: "Shop by Category", "Shop by Age" and "Best Sellers" removed (also from the Shop menu and the admin
    section list). Old links to #c/best or #c/age/... still open a normal product list. The Age Group filter on
    product lists stays (Admin > Website > "Age groups (product filter)").
- - Black & white: #FFFFFF / #F8F8F8 / #F2F2F2 surfaces, #1A1A1A text, #000000 buttons and badges, #666666 secondary
-   text and crossed-out prices. One-time update: saved website colours are set to these once; afterwards editable.
- - 360 hero video: shown on a solid black panel from the first paint. "Automatic" no longer cuts the background out
-   (it was eating holes into the black suit = the white flashes, and the per-frame cut-out caused the lag). One
+ - Blue & black (like the reference): black #000000 page, navy-black #05060F sections, white text, electric blue
+   #2B3BFF buttons (pill shaped), % OFF badges, selected filters/sizes, cart count; light blue sale prices; soft
+   navy glows in the hero, About and footer. All driven by Admin > Website > Website colours (change the accent
+   there to change the blue). One-time update: saved colours become these once, and saved per-text colours from the
+   white theme are cleared (dark text would be invisible on black). Afterwards everything is editable again.
+ - 360 hero video: ONLY THE SUIT is shown. A video on a black background is blended into the page (screen blend:
+   black becomes invisible, the suit keeps all its pixels, no cut-out, no holes, no white flashes, no per-frame work).
+   Light studio backgrounds are still removed automatically; real transparent WebM stays transparent. If the website
+   colour is ever set back to white, the video automatically sits on a black panel instead (blending needs a dark page).
+   The old cut-out (which ate holes into the black suit and caused the lag) is no longer used for dark backgrounds. One
    persistent video element (not restarted by price refreshes, settings or screen rotation), paused while scrolled
    away. The admin option "Remove the solid background colour" still exists but is not for dark clothes on black;
    if it was selected, the one-time update switches it back to Automatic.

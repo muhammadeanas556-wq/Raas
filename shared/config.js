@@ -4,7 +4,7 @@
 (function(){
 const D={
   /* the 4 simple website colours + fonts. Defaults: black & white (#FFFFFF / #F8F8F8 surfaces, #1A1A1A text, #000000 buttons, #666666 secondary text), elegant serif headings. */
-  look:{bg:"#ffffff",section:"#f8f8f8",text:"#1a1a1a",accent:"#000000",headFont:"Cormorant Garamond",bodyFont:"Jost",radius:4},
+  look:{bg:"#000000",section:"#05060f",text:"#ffffff",accent:"#2b3bff",headFont:"Cormorant Garamond",bodyFont:"Jost",radius:4},
   brand:{name:"RAAS",logoUrl:"",logoHeight:30,footerLogoUrl:"",footerLogoHeight:26},
   theme:{primary:"#000000",secondary:"#ffffff",bg:"#ffffff",text:"#0a0a0a",btn:"#000000",btnText:"#ffffff",header:"#ffffff",footer:"#000000",accent:"#000000",
          headFont:"Cormorant Garamond",bodyFont:"Inter",headSize:100,bodySize:15,radius:0,spacing:100,columns:4},
@@ -137,20 +137,33 @@ const S=[
    everything stays editable in the admin (you can add an age group or switch a section on again). */
 /* rev 3 (Dec 2026): unified black & white palette. Saved website colours are set once to #FFFFFF / #F8F8F8 / #1A1A1A / #000000
    and any coloured extra colour / text colour becomes its grey equivalent. After the next Publish they are editable again. */
-D.rev=3;
+/* rev 4 (Dec 2026, 2nd update): blue & black. Saved website colours become black / navy-black / white / blue once,
+   saved extra colours and per-text colours are cleared (dark grey text from the white theme would be invisible on black),
+   and the hero video goes back to Automatic (= only the garment is shown). After the next Publish all is editable again. */
+D.rev=4;
 const hx=c=>/^#[0-9a-f]{6}$/i.test(c||"")?[1,3,5].map(i=>parseInt(c.substr(i,2),16)):null;
 const isGrey=c=>{const v=hx(c);return !v||Math.max(...v)-Math.min(...v)<=3};
 const toGrey=c=>{const v=hx(c);if(!v)return c;const y=Math.round(.2126*v[0]+.7152*v[1]+.0722*v[2]).toString(16).padStart(2,"0");return "#"+y+y+y};
 function upgrade(b){
-  if(!b||typeof b!=="object"||+b.rev>=3)return b;
+  if(!b||typeof b!=="object"||+b.rev>=4)return b;
   b=JSON.parse(JSON.stringify(b));
+  if(!(+b.rev>=3))upgrade3(b);
+  b.look=Object.assign({},b.look&&typeof b.look==="object"?b.look:{});["bg","section","text","accent"].forEach(k=>b.look[k]=D.look[k]);
+  if(b.ext&&typeof b.ext==="object"){
+    if(b.ext.colors&&typeof b.ext.colors==="object")Object.keys(b.ext.colors).forEach(k=>b.ext.colors[k]="");
+    if(b.ext.styles&&typeof b.ext.styles==="object")Object.values(b.ext.styles).forEach(x=>{if(x&&x.color)delete x.color});
+    const w=b.ext.wallet;if(w&&typeof w==="object"&&(w.bgMode==="panel"||w.bgMode==="key"))w.bgMode="auto";
+  }
+  b.rev=4;return b;
+}
+function upgrade3(b){
   if(!(+b.rev>=2))upgrade2(b);   // also for settings saved before "rev" existed
   b.look=Object.assign({},b.look&&typeof b.look==="object"?b.look:{});["bg","section","text","accent"].forEach(k=>b.look[k]=D.look[k]);
   const ec=b.ext&&b.ext.colors;if(ec&&typeof ec==="object")Object.keys(ec).forEach(k=>{if(ec[k]&&!isGrey(ec[k]))ec[k]=toGrey(ec[k])});
   const st=b.ext&&b.ext.styles;if(st&&typeof st==="object")Object.values(st).forEach(x=>{if(x&&x.color&&!isGrey(x.color))x.color=toGrey(x.color)});
   /* 360 hero video: "always remove the background" cut holes into the black suit (white flashes); back to Automatic = solid black panel */
   const w=b.ext&&b.ext.wallet;if(w&&typeof w==="object"&&w.bgMode==="key")w.bgMode="auto";
-  b.rev=3;return b;
+  b.rev=3;
 }
 function upgrade2(b){
   if(Array.isArray(b.ageGroups)){
